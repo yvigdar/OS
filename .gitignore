@@ -1,2 +1,4 @@
 
 Makefile
+os.img
+boot.bin

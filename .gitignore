@@ -1,4 +1,6 @@
 
 Makefile
-os.img
-boot.bin
+build.ps1
+
+*.bin
+*.img

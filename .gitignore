@@ -1,8 +1,11 @@
 
 Makefile
-build.ps1
+
 
 cross-compiler
+build
 
+*.ps1
 *.bin
 *.img
+*.o

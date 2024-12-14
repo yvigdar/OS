@@ -2,5 +2,7 @@
 Makefile
 build.ps1
 
+cross-compiler
+
 *.bin
 *.img

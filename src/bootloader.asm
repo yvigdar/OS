@@ -5,7 +5,7 @@
 jmp start
 
 KERNEL_OFFSET equ 0x1000    ; Memory offset where we'll load the kernel
-KERNEL_SECTORS equ 20       ; Number of sectors to read (adjust based on kernel size)
+KERNEL_SECTORS equ 49       ; Number of sectors to read (adjust based on kernel size)
 
 BOOT_MSG db 'Bootloader loaded', 0x0D, 0x0A, 0
 PM_MSG db 'Switching to protected mode...', 0x0D, 0x0A, 0
@@ -127,7 +127,7 @@ init_pm:
     
     mov ebp, 0x90000       ; Update stack location
     mov esp, ebp
-    
+
     jmp KERNEL_OFFSET      ; Jump to kernel code
 
 [bits 16]

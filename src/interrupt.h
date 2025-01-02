@@ -2,6 +2,7 @@
 #define INTERRUPT_H
 
 #include "types.h"
+#include "keyboard.h"
 #include "gdt_segments.h"
 
 // Define IDT size
@@ -31,7 +32,6 @@ void idt_set_gate(uint8_t num, uint32_t base, uint16_t selector, uint8_t flags);
 // External assembly functions
 extern void interrupt_default(void);
 extern void isr0(void);
-extern void keyboard_handler(void);
 
 // Port I/O functions
 static inline uint8_t inb(uint16_t port)

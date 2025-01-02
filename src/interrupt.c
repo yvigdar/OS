@@ -26,11 +26,11 @@ void init_idt(void)
         idt_set_gate(i, (uint32_t)interrupt_default, KERNEL_CODE_SEGMENT, 0x8E);
     }
 
-    // Set up exceptions (0-31)
+    // Set up interrupts
     idt_set_gate(0, (uint32_t)isr0, KERNEL_CODE_SEGMENT, 0x8E); // Division by zero
 
-    // Set up IRQ handlers (32-47)
-    idt_set_gate(33, (uint32_t)keyboard_handler, KERNEL_CODE_SEGMENT, 0x8E); // Keyboard IRQ
+    // Initiate keyboard support
+    init_keyboard();
 
     // Remap PIC(Programmable Interrupt Controller)
     outb(0x20, 0x11);  // Initialize master PIC
@@ -41,8 +41,10 @@ void init_idt(void)
     outb(0xA1, 0x02);  // Tell Slave PIC its cascade identity
     outb(0x21, 0x01);  // Set master to 8086 mode
     outb(0xA1, 0x01);  // Set slave to 8086 mode
-    outb(0x21, 0x0);   // Clear masks - enable all interrupts
-    outb(0xA1, 0x0);   // Clear masks - enable all interrupts
+
+    // Mask all interrupts except keyboard (IRQ1)
+    outb(0x21, 0xFD);  // Enable only IRQ1 (keyboard)
+    outb(0xA1, 0xFF);  // Disable all slave PIC interrupts
 
     // Load IDT
     asm volatile ("lidt %0" : : "m"(idtr));

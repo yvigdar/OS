@@ -2,6 +2,7 @@
 [GLOBAL isr0]
 [GLOBAL interrupt_default]
 [GLOBAL keyboard_handler]
+[EXTERN keyboard_handler_main]
 
 ; Default interrupts
 interrupt_default:
@@ -11,7 +12,6 @@ interrupt_default:
 isr0:
     cli
     pusha
-    ; Your handler code here
     mov eax, 0xB8000    ; Video memory
     mov byte [eax], 'D'
     mov byte [eax+1], 0x0F
@@ -36,20 +36,8 @@ isr0:
 
 ; Keyboard handler
 keyboard_handler:
-    cli
-    pusha
-    
-    in al, 0x60        ; Read from keyboard data port
-    
-    ; Simple echo to screen (video memory)
-    mov ebx, 0xB8000   ; Video memory
-    mov byte [ebx], al ; Display scancode
-    mov byte [ebx+1], 0x0F
-    
-    ; Send EOI to PIC
-    mov al, 0x20
-    out 0x20, al
-    
-    popa
-    sti
+    pushad
+    cld
+    call keyboard_handler_main
+    popad
     iret

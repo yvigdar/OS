@@ -39,7 +39,7 @@ void kmain()
     // Print welcome message
     print_string("Kernel loaded with interrupt support!", 0, 0);
     print_string("Press any key to see keyboard input...", 1, 0);
-    
+
     // Main kernel loop
     while(1)
     {

@@ -52,7 +52,7 @@ void* allocate_frame(void)
             return (void*)(frame * FRAME_SIZE);
         }
     }
-    return NULL;  // No free frames available
+    return 0;  // No free frames available
 }
 
 // Mark a frame as free

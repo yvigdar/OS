@@ -74,11 +74,13 @@ static void putchar(char c)
     {
         if (cursor_x > 0)
         {
+            attribute = 0;
             cursor_x--;
             VIDEO_MEMORY[cursor_y * VGA_WIDTH + cursor_x] = ' ' | attribute;
         }
         else if (cursor_y > 0)
         {
+            attribute = 0;
             cursor_y--;
             cursor_x = VGA_WIDTH - 1;
             VIDEO_MEMORY[cursor_y * VGA_WIDTH + cursor_x] = ' ' | attribute;

@@ -14,7 +14,7 @@ start:
 
     ; Set up stack properly
     mov esp, stack_space
-    
+
     ; Try to call kmain
     call kmain
     

@@ -28,7 +28,7 @@ void init_idt(void)
 
     // Set up interrupts
     idt_set_gate(0, (uint32_t)isr0, KERNEL_CODE_SEGMENT, 0x8E); // Division by zero
-
+    idt_set_gate(14, (uint32_t)isr14, KERNEL_CODE_SEGMENT, 0x8E); // Page fault
     // Initiate keyboard support
     init_keyboard();
 

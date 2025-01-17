@@ -74,11 +74,13 @@ static void putchar(char c)
     {
         if (cursor_x > 0)
         {
+            attribute = 0;
             cursor_x--;
             VIDEO_MEMORY[cursor_y * VGA_WIDTH + cursor_x] = ' ' | attribute;
         }
         else if (cursor_y > 0)
         {
+            attribute = 0;
             cursor_y--;
             cursor_x = VGA_WIDTH - 1;
             VIDEO_MEMORY[cursor_y * VGA_WIDTH + cursor_x] = ' ' | attribute;
@@ -173,15 +175,9 @@ void init_keyboard(void)
 {
     // Set the gate in the IDT
     idt_set_gate(33, (uint32_t)keyboard_handler, KERNEL_CODE_SEGMENT, 0x8E);
-
-    // Clear the screen initially
-    for (int i = 0; i < VGA_WIDTH * VGA_HEIGHT; i++)
-    {
-        VIDEO_MEMORY[i] = (uint16_t)' ' | (uint16_t)(0x07 << 8);
-    }
     
     // Initialize cursor position
     cursor_x = 0;
-    cursor_y = 0;
+    cursor_y = 2;
     update_cursor();
 }

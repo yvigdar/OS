@@ -41,3 +41,29 @@ keyboard_handler:
     call keyboard_handler_main
     popad
     iret
+
+[GLOBAL isr14]
+isr14:
+    push dword [esp]    ; Push error code
+    push dword 14       ; Push interrupt number
+    pusha              ; Push general purpose registers
+    push ds
+    push es
+    push fs
+    push gs
+    
+    mov ax, 0x10       ; Load kernel data segment
+    mov ds, ax
+    mov es, ax
+    mov fs, ax
+    mov gs, ax
+    
+    call page_fault_handler
+    
+    pop gs
+    pop fs
+    pop es
+    pop ds
+    popa
+    add esp, 8         ; Clean up error code and interrupt number
+    iret

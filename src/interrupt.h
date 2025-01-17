@@ -4,6 +4,7 @@
 #include "types.h"
 #include "keyboard.h"
 #include "gdt_segments.h"
+#include "timer.h"
 
 // Define IDT size
 #define IDT_SIZE 256

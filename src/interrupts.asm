@@ -3,6 +3,9 @@
 [GLOBAL interrupt_default]
 [GLOBAL keyboard_handler]
 [EXTERN keyboard_handler_main]
+[GLOBAL isr14]
+[GLOBAL timer_handler]
+[EXTERN timer_handler_main]
 
 ; Default interrupts
 interrupt_default:
@@ -42,7 +45,7 @@ keyboard_handler:
     popad
     iret
 
-[GLOBAL isr14]
+
 isr14:
     push dword [esp]    ; Push error code
     push dword 14       ; Push interrupt number
@@ -66,4 +69,11 @@ isr14:
     pop ds
     popa
     add esp, 8         ; Clean up error code and interrupt number
+    iret
+
+timer_handler:
+    pushad
+    cld
+    call timer_handler_main
+    popad
     iret

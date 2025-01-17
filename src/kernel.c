@@ -1,6 +1,9 @@
 #include "interrupt.h"
 #include "memory.h"
 #include "virtual_memory.h"
+#include "kheap.h"
+#include "process.h"
+
 #define VIDEO_MEMORY 0xb8000
 #define VGA_WIDTH 80
 #define VGA_HEIGHT 25
@@ -42,6 +45,9 @@ void kmain(void)
 
     // Initialize kernel heap
     init_kheap();
+
+    // Initialize process manager
+    init_process_manager();
 
     print_string("Memory manager initialized", 0, 0);
     print_string("Virtual memory initialized", 1, 0);

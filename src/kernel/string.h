@@ -3,6 +3,7 @@
 
 #define CHAR_NOT_FOUND -1
 
+
 /* strlen:
  * Returns the size of the string
  *

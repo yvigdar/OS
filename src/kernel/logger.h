@@ -5,8 +5,6 @@
 #include "drivers/serialPort.h"
 #include "vaargs.h"
 
-/* Singleton that will help us debug */
-
 typedef enum {
     LOG_DEBUG,
     LOG_INFO,
@@ -14,6 +12,9 @@ typedef enum {
     LOG_ERROR,
     LOG_NONE
 } LogLevel;
+
+
+/* Singleton that will help us debug */
 
 
 /* loggerInit:

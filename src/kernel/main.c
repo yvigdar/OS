@@ -1,5 +1,6 @@
 #include "logger.h"
 #include "interrupts/idt.h"
+#include "drivers/keyboard.h"
 
 // Main function that will be called from the assembly file
 void kmain()
@@ -13,5 +14,6 @@ void kmain()
     idtInitialize(); 
     logInfo("Interrupts initialized");
 
-
+    keyboardInitialize();
+    logInfo("Keyboard initialized");
 }

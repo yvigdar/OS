@@ -1,4 +1,5 @@
 #include "interruptHandler.h"
+#include "keyboard.h"
 
 void __attribute__((cdecl)) interruptHandler(struct CPUState* cpu, struct StackState* stack)
 {
@@ -9,6 +10,10 @@ void __attribute__((cdecl)) interruptHandler(struct CPUState* cpu, struct StackS
     case 0:
         logError("You cannot divide by 0");
         permhlt(); // Permanently halt the CPU 
+        break;
+    case 33: // Keyboard interrupt (IRQ1)
+        keyboardHandleInterrupt();
+        printToScreen = 0;
         break;
     default:
         printToScreen = 0;

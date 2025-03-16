@@ -9,7 +9,7 @@
 #include "../logger.h"
 #include "../file system/FAT32.h"
 #include "../file system/file_descriptor.h"
-#include "../paging/heap.h"
+#include "../paging/user_heap.h"
 
 // System call numbers
 #define SYS_WRITE       1  // Write to output device or file

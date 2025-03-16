@@ -317,17 +317,17 @@ int sys_rename(const char* old_path, const char* new_name)
 
 void* sys_malloc(unsigned int size)
 {
-    return malloc(size);
+    return umalloc(size);
 }
 
 void sys_free(void* ptr)
 {
-    free(ptr);
+    ufree(ptr);
 }
 
 void* sys_calloc(unsigned int num, unsigned int size)
 {
-    return calloc(num, size);
+    return ucalloc(num, size);
 }
 
 int sys_readline(char* buffer, int max_length)

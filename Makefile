@@ -10,7 +10,7 @@ TARGET=os.img
 # Flags
 CFLAGS = -ffreestanding -O2 -Wall -Wextra -fno-PIE -nostdlib
 LDFLAGS = -nostdlib -T link.ld
-QEMU_FLAGS = -drive format=raw,file=$(TARGET)
+QEMU_FLAGS = -m 4G -drive format=raw,file=$(TARGET)
 
 # Directories
 SRC_DIR = src
@@ -59,7 +59,7 @@ $(TARGET): $(BOOTLOADER_BIN) $(KERNEL_BIN)
 	dd if=$(KERNEL_BIN) of=$@ conv=notrunc bs=512 seek=1
 
 # Run the OS in QEMU
-run: $(TARGET)
+run: all
 	$(QEMU) $(QEMU_FLAGS)
 
 # Clean build directory

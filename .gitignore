@@ -1,7 +1,8 @@
 
-build/*
 build
 
 os.img
 
 com1.out
+
+.vscode

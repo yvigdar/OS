@@ -3,6 +3,8 @@
 
 #include "../logger.h"
 #include "../permhlt.h"
+#include "syscall.h"
+#include "../drivers/keyboard.h"
 
 struct CPUState {
     unsigned int ebp;

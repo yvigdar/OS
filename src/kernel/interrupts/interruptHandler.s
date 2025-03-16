@@ -111,11 +111,11 @@ no_error_code_interrupt_handler 45
 no_error_code_interrupt_handler 46
 no_error_code_interrupt_handler 47
 
-; Software Interrupts (48-255)
 ;%assign i 48
 ;%rep 208
 ;    no_error_code_interrupt_handler i
 ;%assign i i+1
 ;%endrep
 
-
+; Explicitly define the system call interrupt handler (int 0x80)
+no_error_code_interrupt_handler 128

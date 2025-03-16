@@ -10,7 +10,9 @@ static FileSystem* fs = NULL;
 void syscallInitialize(void)
 {
     // The syscall interrupt (0x80) is already registered in idt.c
-    
+    // Initialize heap
+    heapInitialize();
+	
     // Initialize file system if it hasn't been done already
     if (!fs) {
         fs = initialize_filesystem(TRUE);  // Use physical disk
@@ -75,7 +77,17 @@ int syscallHandler(int syscall_number, int arg1, int arg2, int arg3, int arg4)
             
         case SYS_RENAME:
             return sys_rename((const char*)arg1, (const char*)arg2);
-            
+			
+        case SYS_MALLOC:
+			return (int)sys_malloc(arg1);
+    
+		case SYS_FREE:
+			sys_free((void*)arg1);
+			return 0;
+    
+		case SYS_CALLOC:
+			return (int)sys_calloc(arg1, arg2);    
+			
         default:
             logError("Unknown syscall number: %d", syscall_number);
             return -1;
@@ -121,8 +133,6 @@ int sys_read(int fd, char* buffer, int length)
             while (i < length) {
                 if (keyboardGetEvent(&event) && event.ascii && !event.released) {
                     buffer[i++] = event.ascii;
-                    // Break after one character (for now)
-                    break;
                 }
             }
             return i;
@@ -303,4 +313,82 @@ int sys_rename(const char* old_path, const char* new_name)
     }
     
     return fd_rename(fs, old_path, new_name);
+}
+
+void* sys_malloc(unsigned int size)
+{
+    return malloc(size);
+}
+
+void sys_free(void* ptr)
+{
+    free(ptr);
+}
+
+void* sys_calloc(unsigned int num, unsigned int size)
+{
+    return calloc(num, size);
+}
+
+int sys_readline(char* buffer, int max_length)
+{
+    if (!buffer || max_length <= 1) {
+        return -1;
+    }
+    
+    int i = 0;
+    KeyEvent event;
+    char ch;
+    BOOL done = FALSE;
+    
+    // Clear the buffer
+    buffer[0] = '\0';
+    
+    while (!done && i < max_length - 1) {  // Leave space for null terminator
+        // Wait for a keypress
+        while (!keyboardGetEvent(&event) || event.released) {
+        }
+        
+        // Get the ASCII character
+        ch = event.ascii;
+        
+        if (ch) {
+            // Handle special characters
+            switch (ch) {
+                case '\r':
+                case '\n':
+                    // End of line
+                    buffer[i] = '\0';
+                    
+                    // Echo a newline
+                    sys_write(DEV_CONSOLE, "\n", 1);
+                    
+                    done = TRUE;
+                    break;
+                    
+                case '\b':
+                    // Backspace
+                    if (i > 0) {
+                        i--;
+                        // Echo backspace (move cursor back, print space, move cursor back again)
+                        sys_write(DEV_CONSOLE, "\b \b", 3);
+                    }
+                    break;
+                    
+                default:
+                    // Regular character
+                    if (i < max_length - 1) {
+                        buffer[i++] = ch;
+                        // Echo the character
+                        sys_write(DEV_CONSOLE, &ch, 1);
+                    }
+                    break;
+            }
+        }
+    }
+    
+    // Ensure null termination
+    buffer[i] = '\0';
+    
+    return i;  // Return the number of characters read
 }

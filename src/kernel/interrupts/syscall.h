@@ -9,6 +9,7 @@
 #include "../logger.h"
 #include "../file system/FAT32.h"
 #include "../file system/file_descriptor.h"
+#include "../paging/heap.h"
 
 // System call numbers
 #define SYS_WRITE       1  // Write to output device or file
@@ -26,6 +27,10 @@
 #define SYS_STAT        13 // Get file information
 #define SYS_GETINFO     14 // Get system info
 #define SYS_RENAME      15 // Rename a file
+#define SYS_MALLOC      16 // Allocate memory
+#define SYS_FREE        17 // Free allocated memory
+#define SYS_CALLOC      18 // Allocate and zero memory
+#define SYS_READLINE    19 // Read a line of input until newline
 
 // Output device IDs for write system call
 #define DEV_CONSOLE     1  // Console/framebuffer
@@ -72,5 +77,9 @@ int sys_tell(int fd);
 int sys_stat(const char* path, FileStat* stat);
 int sys_getinfo(int info_type, void* buffer, int bufsize);
 int sys_rename(const char* old_path, const char* new_name);
+void* sys_malloc(unsigned int size);
+void sys_free(void* ptr);
+void* sys_calloc(unsigned int num, unsigned int size);
+int sys_readline(char* buffer, int max_length);
 
 #endif // SYSCALL_H

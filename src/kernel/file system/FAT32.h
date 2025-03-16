@@ -1,5 +1,6 @@
 #include "helper.h"
 #include "../drivers/ata.h"  // Include the ATA driver header
+#include "../paging/heap.h"
 
 #define SECTOR_SIZE 512
 #define CLUSTER_SIZE 4096  // 8 sectors per cluster

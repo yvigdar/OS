@@ -87,7 +87,7 @@ extern void __attribute__((cdecl)) interruptHandler44();
 extern void __attribute__((cdecl)) interruptHandler45();
 extern void __attribute__((cdecl)) interruptHandler46();
 extern void __attribute__((cdecl)) interruptHandler47();
-
+extern void __attribute__((cdecl)) interruptHandler128();
 
 #endif
 

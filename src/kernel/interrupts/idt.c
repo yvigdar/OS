@@ -72,7 +72,7 @@ void idtInitialize()
     idtSetEntry(45, (unsigned int)interruptHandler45);
     idtSetEntry(46, (unsigned int)interruptHandler46);
     idtSetEntry(47, (unsigned int)interruptHandler47);
-
+    idtSetEntry(128, (unsigned int)interruptHandler128);
     logDebug("IDT values set");
 
     // Load the IDT

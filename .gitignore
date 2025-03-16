@@ -1,8 +1,7 @@
 
-Makefile
-build.ps1
+build/*
+build
 
-cross-compiler
+os.img
 
-*.bin
-*.img
+com1.out

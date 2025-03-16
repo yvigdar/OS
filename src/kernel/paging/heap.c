@@ -36,22 +36,55 @@ static Header *morecore(unsigned int nu)
 {
     void *vp;
     Header *up;
+    Header *result = NULL;
     
     /* Get at least NALLOC units */
     if (nu < NALLOC)
         nu = NALLOC;
     
-    /* Allocate memory from the paging system */
-    vp = allocateKernel();
-    if (vp == NULL)
-        return NULL;
+    /* Calculate how many pages we need */
+    unsigned int bytes_per_unit = sizeof(Header);
+    unsigned int bytes_needed = nu * bytes_per_unit;
+    unsigned int page_size = 4096;  /* Standard page size */
+    unsigned int pages_needed = (bytes_needed + page_size - 1) / page_size;
     
-    /* Set up header */
-    up = (Header *)vp;
-    up->s.size = nu;
-    
-    /* Add to the free list */
-    free((void *)(up + 1));
+    /* Allocate a contiguous block to hold all pages */
+    for (unsigned int i = 0; i < pages_needed; i++) {
+        vp = allocateKernel();
+        if (vp == NULL) {
+            
+            /* If we've allocated some pages but not all, we should still use what we got */
+            if (result != NULL) {
+                return freep;
+            }
+            return NULL;
+        }
+        
+        /* Set up header for this page */
+        up = (Header *)vp;
+        
+        /* 
+         * Calculate how many units fit in this page.
+         * For the first page, we'll return this header to the caller.
+         */
+        unsigned int units_in_page = page_size / bytes_per_unit;
+        
+        /* Remember the first page's header */
+        if (i == 0) {
+            result = up;
+            up->s.size = units_in_page;
+        }
+        
+        /* Add this page to the free list */
+        free((void *)(up + 1));
+        
+        /* Update the remaining units needed */
+        if (nu <= units_in_page) {
+            /* We've satisfied the request */
+            break;
+        }
+        nu -= units_in_page;
+    }
     
     return freep;
 }

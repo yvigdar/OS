@@ -1,13 +1,13 @@
 #ifndef KEYBOARD_H
 #define KEYBOARD_H
 
-#include "../interrupts/pic"
+#include "../interrupts/pic.h"
 #include "../io.h"
 #include "framebuffer.h"
 #include "../logger.h"
-
+#include "../file system/helper.h"
 // Boolean type definition
-typedef enum { FALSE = 0, TRUE = 1 } bool_t;
+typedef BOOL bool_t;
 
 // Keyboard I/O ports
 #define KEYBOARD_DATA_PORT  0x60  // Port to read keyboard data

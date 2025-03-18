@@ -1,3 +1,6 @@
+#ifndef FAT32_H
+#define FAT32_H
+
 #include "helper.h"
 #include "../drivers/ata.h"  // Include the ATA driver header
 #include "../paging/heap.h"
@@ -127,3 +130,5 @@ BOOL parse_path(const char* path, char* directory, char* filename);
 void create_lfn_entries(FileSystem* fs, uint32_t cluster, uint32_t* offset, const char* name, uint8_t* shortname);
 BOOL find_free_directory_space(FileSystem* fs, uint32_t cluster, uint32_t needed_entries, uint32_t* offset);
 int format_shortname(const uint8_t* shortname, char* output);
+
+#endif

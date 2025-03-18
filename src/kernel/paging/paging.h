@@ -2,7 +2,7 @@
 #define PAGING_H
 
 #include "../logger.h"
-#include "../memory.h"
+#include "../file system/helper.h"
 #include "memoryManager.h"
 
 // External paging functions

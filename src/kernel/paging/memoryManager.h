@@ -2,7 +2,7 @@
 #define MEMORY_MANAGER_H
 
 #include "../logger.h"
-#include "../memory.h"
+#include "../file system/helper.h"
 
 
 /* memoryInitialize:

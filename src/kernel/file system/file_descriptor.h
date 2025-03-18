@@ -1,3 +1,6 @@
+#ifndef FILE_DESCRIPTOR_H
+#define FILE_DESCRIPTOR_H
+
 #include "FAT32.h"
 #include "helper.h"
 
@@ -44,3 +47,5 @@ int fd_file_size(int fd);
 BOOL fd_file_exists(FileSystem* fs, const char* path);
 int fd_remove(FileSystem* fs, const char* path);
 int fd_rename(FileSystem* fs, const char* old_path, const char* new_path);
+
+#endif

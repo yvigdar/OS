@@ -11,6 +11,7 @@ void __attribute__((cdecl)) interruptHandler(struct CPUState* cpu, struct StackS
         permhlt(); // Permanently halt the CPU 
         break;
     case 33: // Keyboard interrupt (IRQ1)
+        logInfo("Got to interrupt");
         keyboardHandleInterrupt();
         printToScreen = 0;
         break;

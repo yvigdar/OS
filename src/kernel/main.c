@@ -2,7 +2,7 @@
 #include "paging/paging.h"
 #include "paging/memoryManager.h"
 #include "interrupts/idt.h"
-
+#include "drivers/keyboard.h"
 // Main function that will be called from the assembly file
 void kmain(unsigned int kernel_physical_end)
 {
@@ -24,10 +24,15 @@ void kmain(unsigned int kernel_physical_end)
     idtInitialize(); 
     logInfo("Interrupts initialized");
 
-
+    keyboardInitialize();
+    logInfo("keyboard initialized");
     //logInfo("Memory Allocated: %d ", (unsigned int)allocateKernel());
     //logInfo("Memory Allocated: %d ", (unsigned int)allocateUser());
     //logInfo("Memory Allocated: %d ", (unsigned int)allocateUser());
     //logInfo("Memory Allocated: %d ", (unsigned int)allocateUser());
     //logInfo("Memory Allocated: %d ", (unsigned int)allocateUser());
+    while(1)
+    {
+
+    }
 }

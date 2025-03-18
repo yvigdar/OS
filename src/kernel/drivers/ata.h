@@ -1,3 +1,6 @@
+#ifndef ATA_H
+#define ATA_H
+
 #define ATA_PRIMARY_DATA         0x1F0
 #define ATA_PRIMARY_ERROR        0x1F1
 #define ATA_PRIMARY_SECCOUNT     0x1F2
@@ -25,3 +28,5 @@ void ata_init(void);
 int ata_identify(void);
 int ata_read_sectors(unsigned long lba, unsigned char sector_count, void* buffer);
 int ata_write_sectors(unsigned long lba, unsigned char sector_count, const void* buffer);
+
+#endif

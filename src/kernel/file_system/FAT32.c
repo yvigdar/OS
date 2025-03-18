@@ -1,6 +1,5 @@
 #define _CRT_SECURE_NO_WARNINGS
 #include "FAT32.h"
-#include "ata.h"
 
 // Cache size for FAT (to avoid excessive reads/writes to disk)
 #define FAT_CACHE_SIZE (FAT_SIZE_SECTORS * SECTOR_SIZE / sizeof(uint32_t))

@@ -39,15 +39,15 @@ static int userHeapInitialized = 0;
 static UHeader *user_morecore(unsigned int nu)
 {
     void *vp;
-    Header *up;
-    Header *result = NULL;
+    UHeader *up;
+    UHeader *result = NULL;
     
     /* Get at least NALLOC units */
     if (nu < NALLOC)
         nu = NALLOC;
     
     /* Calculate how many pages we need */
-    unsigned int bytes_per_unit = sizeof(Header);
+    unsigned int bytes_per_unit = sizeof(UHeader);
     unsigned int bytes_needed = nu * bytes_per_unit;
     unsigned int page_size = 4096;  /* Standard page size */
     unsigned int pages_needed = (bytes_needed + page_size - 1) / page_size;
@@ -59,13 +59,13 @@ static UHeader *user_morecore(unsigned int nu)
             
             /* If we've allocated some pages but not all, we should still use what we got */
             if (result != NULL) {
-                return freep;
+                return user_freep;
             }
             return NULL;
         }
         
         /* Set up header for this page */
-        up = (Header *)vp;
+        up = (UHeader *)vp;
         
         /* 
          * Calculate how many units fit in this page.
@@ -80,7 +80,7 @@ static UHeader *user_morecore(unsigned int nu)
         }
         
         /* Add this page to the free list */
-        free((void *)(up + 1));
+        ufree((void *)(up + 1));
         
         /* Update the remaining units needed */
         if (nu <= units_in_page) {
@@ -90,7 +90,7 @@ static UHeader *user_morecore(unsigned int nu)
         nu -= units_in_page;
     }
     
-    return freep;
+    return user_freep;
 }
 
 /**

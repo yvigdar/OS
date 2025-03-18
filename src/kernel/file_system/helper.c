@@ -1,23 +1,4 @@
-#ifndef HELPER_H
-#define HELPER_H
-
-#define CHAR_NOT_FOUND -1
-/* Type definitions */
-#define NULL ((void*)0)
-#define true (!0)
-#define false 0
-typedef unsigned char uint8_t;
-typedef unsigned short uint16_t;
-typedef unsigned int uint32_t;
-typedef unsigned long size_t;
-typedef int int32_t;
-/* Boolean type */
-typedef enum {
-    FALSE = 0,
-    TRUE = 1
-} BOOL;
-
-/* Memory functions */
+#include "helper.h"
 void* memset(void* dest, int c, size_t count) {
     unsigned char* ptr = (unsigned char*)dest;
     while (count-- > 0) {
@@ -78,7 +59,7 @@ int _stricmp(const char* str1, const char* str2) {
         if (c1 >= 'A' && c1 <= 'Z') c1 += 32;
         if (c2 >= 'A' && c2 <= 'Z') c2 += 32;
     } while (c1 && c1 == c2);
-    
+
     return c1 - c2;
 }
 
@@ -225,5 +206,3 @@ unsigned char intToString(int num, char *str, int bufferSize)
 
     return 1;
 }
-
-#endif

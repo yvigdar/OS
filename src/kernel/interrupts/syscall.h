@@ -7,8 +7,8 @@
 #include "../drivers/serialPort.h"
 #include "../drivers/keyboard.h"
 #include "../logger.h"
-#include "../file system/FAT32.h"
-#include "../file system/file_descriptor.h"
+#include "../file_system/FAT32.h"
+#include "../file_system/file_descriptor.h"
 #include "../paging/user_heap.h"
 
 // System call numbers
@@ -20,7 +20,7 @@
 #define SYS_DELETE      6  // Delete a file
 #define SYS_GETKEY      7  // Get keyboard input
 #define SYS_EXEC        8  // Execute a program
-#define SYS_EXIT        9  // Exit current program
+#define SYS_EXIT        9  // Exit curr*ent program
 #define SYS_TIME        10 // Get system time
 #define SYS_SEEK        11 // Seek within a file
 #define SYS_TELL        12 // Get current position in file

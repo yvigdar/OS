@@ -1,7 +1,7 @@
 #ifndef SYSCALL_API_H
 #define SYSCALL_API_H
 
-#include "../file system/helper.h"
+#include "../file_system/helper.h"
 
 // System call numbers (must match with syscall.h)
 #define SYS_WRITE       1

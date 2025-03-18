@@ -3,7 +3,7 @@
 
 #include "paging.h"
 #include "../logger.h"
-#include "../file system/helper.h"
+#include "../file_system/helper.h"
 
 /**
  * Initializes the user heap management system

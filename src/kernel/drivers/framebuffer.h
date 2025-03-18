@@ -2,7 +2,7 @@
 #define FRAMEBUFFER_H
 
 #include "../io.h"
-#include "../file system/helper.h"
+#include "../file_system/helper.h"
 
 /*
  * Simple driver to communicate with the Framebuffer hardware component

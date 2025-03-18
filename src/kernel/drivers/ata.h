@@ -23,6 +23,7 @@
 #define ATA_SR_DRQ      0x08    // Data request ready
 #define ATA_SR_ERR      0x01    // Error
 
+#include "../io.h"
 // Function declarations
 void ata_init(void);
 int ata_identify(void);

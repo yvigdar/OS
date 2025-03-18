@@ -179,7 +179,7 @@ void* allocateUser()
 }
 
 
-void free(unsigned int addr)
+void free_page(unsigned int addr)
 {
     memoryFree((void*)pagingGetPhysicalAddress(addr));
 }

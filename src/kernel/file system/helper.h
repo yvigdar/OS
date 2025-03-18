@@ -225,3 +225,5 @@ unsigned char intToString(int num, char *str, int bufferSize)
 
     return 1;
 }
+
+#endif

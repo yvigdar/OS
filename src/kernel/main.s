@@ -22,7 +22,7 @@ start:
 
     ; Loop until infinity
     cli
-    hlt 
+    hlt
     jmp $
 
 section .data

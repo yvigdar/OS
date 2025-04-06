@@ -2,7 +2,7 @@
 #define PAGING_H
 
 #include "../logger.h"
-#include "../file_system/helper.h"
+#include "../memory.h"
 #include "memoryManager.h"
 
 // External paging functions
@@ -27,6 +27,5 @@ unsigned int pagingGetPhysicalAddress(unsigned int virtualAddress);
 void* allocateUser();
 void* allocateKernel();
 
-void free_page(unsigned int);
-
+void free(unsigned int);
 #endif

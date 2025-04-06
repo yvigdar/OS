@@ -4,16 +4,26 @@
 jmp start
 
 ; Loading the kernel
-align 4
 KERNEL_OFFSET equ 0x100000
-KERNEL_SECTORS equ 50
+KERNEL_SECTORS equ 150     ; Now supporting more than 62 sectors!
 
 dest_ptr dd KERNEL_OFFSET
 sectors_left dw KERNEL_SECTORS
-current_sector db 2 ; Sector 1 is bootloader
+current_lba dd 1           ; Start at LBA 1 (LBA 0 is bootloader)
 
 ; The temporary buffer until we load the kernel to the kernel offset
 %define TEMP_BUFFER 0x7000
+
+; Disk Address Packet structure for LBA addressing
+disk_packet:
+    db 0x10               ; Size of packet (16 bytes)
+    db 0                  ; Reserved (0)
+    dw 1                  ; Number of blocks to transfer (1)
+    dw TEMP_BUFFER        ; Transfer buffer (offset)
+    dw 0                  ; Transfer buffer (segment)
+    dd 0                  ; Starting LBA (lower 32-bits)
+    dd 0                  ; Starting LBA (upper 32-bits)
+
 
 ; 0x1000 stack memory
 %define TEMP_STACK_LOCATION 0x8c00
@@ -72,7 +82,7 @@ enable_a20:
 
 ; enter_unreal_mode:
 ; This routine briefly jumps into protected mode so we can load flat segment
-; descriptors, then clear the PE bit to “freeze” those cached descriptor
+; descriptors, then clear the PE bit to "freeze" those cached descriptor
 ; values while returning to real mode.
 enter_unreal_mode:
     cli
@@ -90,7 +100,7 @@ enter_unreal_mode:
     mov  fs, ax
     mov  gs, ax
     mov  ss, ax
-    
+
     ; Now drop back to real mode but keep our segment caches.
     mov  eax, cr0
     and  eax, 0xFFFFFFFE ; Disable last bit
@@ -140,72 +150,64 @@ memory_done:
     popa
     ret
 
-; copy_sector:
-; Copies 512 bytes from temp_buffer to the kernel offset
+; Optimized copy_sector
 copy_sector:
     xor ecx, ecx
+    mov edi, [dest_ptr]
 
 copy_loop:
     cmp ecx, 512
     jge copy_end
-    
-    lea esi, [TEMP_BUFFER + ecx]
-    ;lea edi, [dest_ptr + ecx]
-    
-    mov edi, [dest_ptr]
-    add edi, ecx
-
+    mov esi, TEMP_BUFFER
+    add esi, ecx
     mov ax, [esi]
-    mov word [edi], ax
-
+    mov [edi + ecx], ax
     add ecx, 2
-
     jmp copy_loop
 
 copy_end:
-
-    add dword [dest_ptr], 512 ; Update dest ptr
+    add dword [dest_ptr], 512
     ret
 
 
-; load_kernel_high:
-; Read 1 sector at a time into temp_buffer
+; load_kernel_high: Use LBA addressing to load kernel
 load_kernel_high:
     cmp word [sectors_left], 0
     je kernel_loaded
 
-    ; Read 1 sector into temp_buffer.
-    mov ah, 0x02           ; BIOS read sector function
-    mov al, 1              ; Read 1 sector
-    mov ch, 0              ; Cylinder 0
-    mov cl, [current_sector]  ; Sector number (starting at 2)
-    mov dh, 0              ; Head 0
-    mov dl, [BOOT_DRIVE]   ; Boot drive (from DL)
-    mov bx, TEMP_BUFFER  ; Buffer pointer in DS (flat, base 0)
+    ; Update the LBA in disk packet
+    mov eax, [current_lba]
+    mov [disk_packet + 8], eax
+
+    ; Read sector using Extended Read
+    mov ah, 0x42
+    mov dl, [BOOT_DRIVE]
+    mov si, disk_packet
     int 0x13
     jc disk_error
 
-    ; Copy the sector from temp_buffer to high memory using 32-bit moves.
+    ; Copy sector to high memory
     call copy_sector
 
-    ; Update sector counters.
-    inc byte [current_sector]
-    sub word [sectors_left], 1
+    ; Update counters
+    inc dword [current_lba]
+    dec word [sectors_left]
     jmp load_kernel_high
 
 kernel_loaded:
     ret
 
 disk_error:
+    ; Simplified error handling
+    cli
     hlt
     jmp $
-
 
 ; Switch to protected mode
 switch_to_pm:
     cli         ; Disable interrupts
     lgdt [gdt_descriptor]
-    
+
     mov eax, cr0
     or eax, 0x1     ; Set protected mode bit
     mov cr0, eax
@@ -225,7 +227,7 @@ init_pm:
     mov gs, ax
 
     ; Jump to kernels entry point at 1MB.
-    jmp setup_paging 
+    jmp setup_paging
 
 setup_paging:
     ; Set up Page Directory
@@ -275,17 +277,17 @@ setup_paging:
 [bits 16]
 start:
     mov [BOOT_DRIVE], dl    ; Store boot drive number
-    
+
     cli
     cld
-    
+
     ; Set up temporary stack.
     mov ax, TEMP_STACK_LOCATION
     mov sp, ax
 
     ; Enable A20
     call enable_a20
-    
+
     ; Enter unreal mode to load flat segments
     call enter_unreal_mode
 

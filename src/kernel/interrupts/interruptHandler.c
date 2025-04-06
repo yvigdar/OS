@@ -10,16 +10,15 @@ void __attribute__((cdecl)) interruptHandler(struct CPUState* cpu, struct StackS
         logError("You cannot divide by 0");
         permhlt(); // Permanently halt the CPU 
         break;
-    case 33: // Keyboard interrupt (IRQ1)
-        logInfo("Got to interrupt");
+    case 33:  // This is IRQ1 (32 + 1) - Keyboard interrupt
         keyboardHandleInterrupt();
         printToScreen = 0;
         break;
-    case 0x80: // System call interrupt
-        // Handle syscall - eax contains syscall number, other registers contain arguments
-        cpu->eax = syscallHandler(cpu->eax, cpu->ebx, cpu->ecx, cpu->edx, cpu->esi);
+    case 128: // System call interrupt
+        cpu->eax = syscallHandler(cpu->edx, cpu->eax, cpu->ebx, cpu->ecx, cpu->esi);
         printToScreen = 0;
         break;
+
     default:
         printToScreen = 0;
         break;

@@ -1,6 +1,6 @@
 #include "framebuffer.h"
 
-static char* FB_ADDRESS = (char*)0xC00B8000; // Memory address of the framebuffer
+static char* FB_ADDRESS = (char*)0xC00B8000;  // Virtual address of the framebuffer
 
 // Amount of rows and columns in the framebuffer
 static const int FB_COLUMNS = 80;
@@ -110,7 +110,7 @@ void fbPutChar(char character)
 void fbPrintLen(const char* str, unsigned short len)
 {
     // Put all the chars on screen
-    for(int i = 0; i < len; i++)
+    for(int i = 0; i < len && str[i] != '\0'; i++)
     {
         if(str[i] == '\n')
         {
@@ -119,11 +119,11 @@ void fbPrintLen(const char* str, unsigned short len)
             continue; // Skip the rest
         }
         fbWriteCell(currentRow * FB_COLUMNS + currentColumn, str[i], FB_LIGHT_GRAY, FB_BLACK);
-        
+
         // Increment the column after every loop
         incrementColumn();
     }
-    
+
     // Update cursors position
     updateCursor();
 }

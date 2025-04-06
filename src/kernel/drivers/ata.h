@@ -1,6 +1,8 @@
 #ifndef ATA_H
 #define ATA_H
 
+#include "../io.h"
+#include "../types.h"
 #define ATA_PRIMARY_DATA         0x1F0
 #define ATA_PRIMARY_ERROR        0x1F1
 #define ATA_PRIMARY_SECCOUNT     0x1F2
@@ -23,11 +25,11 @@
 #define ATA_SR_DRQ      0x08    // Data request ready
 #define ATA_SR_ERR      0x01    // Error
 
-#include "../io.h"
 // Function declarations
 void ata_init(void);
 int ata_identify(void);
 int ata_read_sectors(unsigned long lba, unsigned char sector_count, void* buffer);
 int ata_write_sectors(unsigned long lba, unsigned char sector_count, const void* buffer);
+uint32_t ata_get_sector_count(void);
 
 #endif

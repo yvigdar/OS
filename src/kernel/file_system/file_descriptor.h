@@ -2,7 +2,10 @@
 #define FILE_DESCRIPTOR_H
 
 #include "FAT32.h"
-#include "helper.h"
+#include "../string.h"
+#include "../memory.h"
+#include "../types.h"
+#include "../logger.h"
 
 // File access modes
 #define FILE_MODE_READ   0x01
@@ -28,6 +31,8 @@ typedef struct {
     uint32_t first_cluster;      // First cluster of the file
     uint32_t current_cluster;    // Current cluster being accessed
     uint32_t cluster_position;   // Position within the current cluster
+    uint32_t parent_cluster;     // Cluster containing the directory entry
+    uint32_t entry_offset;       // Offset of directory entry within parent cluster
     FileSystem* fs;              // Reference to the filesystem
 } FileDescriptor;
 
@@ -46,6 +51,6 @@ void fd_cleanup_system(void);
 int fd_file_size(int fd);
 BOOL fd_file_exists(FileSystem* fs, const char* path);
 int fd_remove(FileSystem* fs, const char* path);
-int fd_rename(FileSystem* fs, const char* old_path, const char* new_path);
+int fd_rename(FileSystem* fs, const char* old_path, const char* new_name);
 
 #endif

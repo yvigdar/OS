@@ -28,7 +28,7 @@ static int heapInitialized = 0;
 
 /**
  * Request more memory from the system
- * 
+ *
  * @param nu Number of Header units to allocate
  * @return Pointer to the new block, or NULL if allocation fails
  */
@@ -36,79 +36,49 @@ static Header *morecore(unsigned int nu)
 {
     void *vp;
     Header *up;
-    Header *result = NULL;
-    
-    /* Get at least NALLOC units */
-    if (nu < NALLOC)
-        nu = NALLOC;
-    
-    /* Calculate how many pages we need */
-    unsigned int bytes_per_unit = sizeof(Header);
-    unsigned int bytes_needed = nu * bytes_per_unit;
-    unsigned int page_size = 4096;  /* Standard page size */
-    unsigned int pages_needed = (bytes_needed + page_size - 1) / page_size;
-    
-    /* Allocate a contiguous block to hold all pages */
-    for (unsigned int i = 0; i < pages_needed; i++) {
-        vp = allocateKernel();
-        if (vp == NULL) {
-            
-            /* If we've allocated some pages but not all, we should still use what we got */
-            if (result != NULL) {
-                return freep;
-            }
-            return NULL;
-        }
-        
-        /* Set up header for this page */
-        up = (Header *)vp;
-        
-        /* 
-         * Calculate how many units fit in this page.
-         * For the first page, we'll return this header to the caller.
-         */
-        unsigned int units_in_page = page_size / bytes_per_unit;
-        
-        /* Remember the first page's header */
-        if (i == 0) {
-            result = up;
-            up->s.size = units_in_page;
-        }
-        
-        /* Add this page to the free list */
-        free((void *)(up + 1));
-        
-        /* Update the remaining units needed */
-        if (nu <= units_in_page) {
-            /* We've satisfied the request */
-            break;
-        }
-        nu -= units_in_page;
+
+    logDebug("morecore: Start");
+
+    /* Get one page */
+    vp = allocateKernel();
+    if (vp == NULL) {
+        logDebug("morecore: allocateKernel failed");
+        return NULL;
     }
-    
+
+    /* Set up header */
+    up = (Header *)vp;
+    up->s.size = 4096 / sizeof(Header);
+
+    /* Add directly to free list instead of using kfree */
+    up->s.ptr = freep->s.ptr;
+    freep->s.ptr = up;
+
+    logDebug("morecore: Added to free list directly");
     return freep;
 }
 
 /**
  * Initialize the heap management system
  */
-void heapInitialize() 
+void heapInitialize()
 {
     if (heapInitialized)
         return;
-    
+
     /* Initialize the base of the free list */
     base.s.ptr = &base;
     base.s.size = 0;
     freep = &base;
-    
+
     logDebug("Heap management initialized");
     heapInitialized = 1;
+    logInfo("heap initialized");
 }
 
 /**
  * Allocates memory of the specified size
- * 
+ *
  * @param nbytes Size of the memory block to allocate in bytes
  * @return Pointer to the allocated memory, or NULL if allocation fails
  */
@@ -116,20 +86,25 @@ void *malloc(unsigned int nbytes)
 {
     Header *p, *prevp;
     unsigned int nunits;
-    
+
+    /* Handle zero-sized allocation */
+    if (nbytes == 0)
+        return NULL;
+
     /* Initialize heap if necessary */
     if (!heapInitialized)
         heapInitialize();
-    
+
     /* Calculate size in Header units (rounded up) plus one for the header itself */
     nunits = (nbytes + sizeof(Header) - 1) / sizeof(Header) + 1;
-    
+    /* Debug output */
+    logDebug("malloc: Requesting memory");
+
     /* Handle empty free list case */
     if ((prevp = freep) == NULL) {
         base.s.ptr = freep = prevp = &base;
         base.s.size = 0;
     }
-    
     /* Search the free list */
     for (p = prevp->s.ptr; ; prevp = p, p = p->s.ptr) {
         /* Found a block big enough */
@@ -143,48 +118,56 @@ void *malloc(unsigned int nbytes)
                 p += p->s.size;
                 p->s.size = nunits;
             }
-            
+
             freep = prevp;
             return (void *)(p + 1);  /* Return pointer to usable space */
         }
-        
+
         /* Wrapped around the free list, need to get more memory */
         if (p == freep) {
-            if ((p = morecore(nunits)) == NULL)
+            if ((p = morecore(nunits)) == NULL) {
+                logDebug("malloc: Failed to allocate memory");
                 return NULL;  /* None left */
+            }
         }
     }
 }
 
 /**
  * Frees previously allocated memory
- * 
+ *
  * @param ap Pointer to the memory block to free
  */
-void free(void *ap)
+void kfree(void *ap)
 {
     Header *bp, *p;
-    
+
     /* Invalid pointer check */
-    if (ap == NULL)
-        return;
-    
-    /* Point to block header */
-    bp = (Header *)ap - 1;
-    
-    /* Validate size */
-    if (bp->s.size == 0) {
-        logDebug("Free: Invalid block size");
+    if (ap == NULL) {
+        logDebug("kfree: NULL pointer");
         return;
     }
-    
+
+    /* Point to block header */
+    bp = (Header *)ap - 1;
+
+    /* Validate size */
+    if (bp->s.size == 0) {
+        logDebug("kfree: Invalid block size");
+        return;
+    }
+
+    /* Initialize heap if necessary */
+    if (!heapInitialized)
+        heapInitialize();
+
     /* Find where block goes in the free list */
     for (p = freep; !(bp > p && bp < p->s.ptr); p = p->s.ptr) {
         /* Handle cases where block is at start or end of arena */
         if (p >= p->s.ptr && (bp > p || bp < p->s.ptr))
             break;
     }
-    
+
     /* Join with upper adjacent block if possible */
     if (bp + bp->s.size == p->s.ptr) {
         bp->s.size += p->s.ptr->s.size;
@@ -192,7 +175,7 @@ void free(void *ap)
     } else {
         bp->s.ptr = p->s.ptr;
     }
-    
+
     /* Join with lower adjacent block if possible */
     if (p + p->s.size == bp) {
         p->s.size += bp->s.size;
@@ -200,43 +183,45 @@ void free(void *ap)
     } else {
         p->s.ptr = bp;
     }
-    
+
     /* Reset free list pointer */
     freep = p;
 }
 
 /**
  * Allocates memory for an array of n elements of size 'size' and initializes memory to zero
- * 
+ *
  * @param n Number of elements
  * @param size Size of each element in bytes
  * @return Pointer to the allocated memory, or NULL if allocation fails
  */
 void *calloc(unsigned int n, unsigned int size)
 {
-    unsigned int nbytes = n * size;
+    unsigned int nbytes;
     void *p;
-    
-    /* Overflow check */
-    if (size != 0 && nbytes / size != n) {
-        logDebug("Calloc: Integer overflow in size calculation");
+
+    /* Overflow check - ensure n * size doesn't overflow */
+    if (size != 0 && n > ~0U / size) {
+        logDebug("calloc: Integer overflow in size calculation");
         return NULL;
     }
-    
+
+    nbytes = n * size;
+
     /* Allocate memory */
     p = malloc(nbytes);
     if (p == NULL)
         return NULL;
-    
+
     /* Zero the memory */
     memset(p, 0, nbytes);
-    
+
     return p;
 }
 
 /**
  * Adds a static or external memory block to the free list
- * 
+ *
  * @param p Pointer to the memory block
  * @param n Size of the memory block in bytes
  * @return 0 on success, non-zero on failure
@@ -244,24 +229,24 @@ void *calloc(unsigned int n, unsigned int size)
 int bfree(void *p, unsigned int n)
 {
     Header *bp;
-    
+
     /* Check for valid input */
     if (p == NULL || n < sizeof(Header))
         return -1;
-    
+
     /* Ensure heap is initialized */
     if (!heapInitialized)
         heapInitialize();
-    
+
     /* Calculate block size in Header units */
     unsigned int nunits = n / sizeof(Header);
-    
+
     /* Set up header */
     bp = (Header *)p;
     bp->s.size = nunits;
-    
+
     /* Add to free list */
-    free((void *)(bp + 1));
-    
+    kfree((void *)(bp + 1));
+
     return 0;
 }

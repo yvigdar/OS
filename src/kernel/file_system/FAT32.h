@@ -1,9 +1,11 @@
 #ifndef FAT32_H
 #define FAT32_H
 
-#include "helper.h"
+#include "../string.h"
+#include "../memory.h"
+#include "../types.h"
 #include "../drivers/ata.h"  // Include the ATA driver header
-#include "../paging/heap.h"
+#include "../logger.h"
 
 #define SECTOR_SIZE 512
 #define CLUSTER_SIZE 4096  // 8 sectors per cluster
@@ -22,11 +24,10 @@
 #define LFN_ENTRY_SIZE 32
 #define MAX_LFN_ENTRIES 20
 
-// Simulated disk size: 32MB (for initialization or error checking)
-#define DISK_SIZE (32 * 1024 * 1024)
+#define DISK_SIZE (16 * 1024 * 1024)
 #define TOTAL_SECTORS (DISK_SIZE / SECTOR_SIZE)
 #define RESERVED_SECTORS 32
-#define FAT_SIZE_SECTORS 512  // Arbitrary for this simulation
+#define FAT_SIZE_SECTORS 32
 #define TOTAL_CLUSTERS ((DISK_SIZE - (RESERVED_SECTORS + FAT_SIZE_SECTORS) * SECTOR_SIZE) / CLUSTER_SIZE)
 
 // FAT32 structures
@@ -42,7 +43,7 @@ typedef struct {
     uint8_t num_fats;
     uint16_t root_entries;
     uint16_t total_sectors_16;
-    uint8_t media_type;
+    uint8_t media_types;
     uint16_t fat_size_16;
     uint16_t sectors_per_track;
     uint16_t number_of_heads;
@@ -60,7 +61,7 @@ typedef struct {
     uint8_t boot_signature;
     uint32_t volume_id;
     uint8_t volume_label[11];
-    uint8_t fs_type[8];
+    uint8_t fs_types[8];
 } BootSector;
 
 // Standard 8.3 Directory Entry
@@ -100,12 +101,10 @@ typedef struct {
     uint32_t* fat_cache;           // Cache of FAT entries
     uint32_t total_clusters;
     uint32_t data_start_sector;
-    BOOL use_physical_disk;        // Flag to determine if using physical disk or simulation
-    uint8_t* disk;                 // Only used for simulation mode
 } FileSystem;
 
 // Function declarations
-FileSystem* initialize_filesystem(BOOL use_physical_disk);
+FileSystem* initialize_filesystem();
 void cleanup_filesystem(FileSystem* fs);
 uint32_t allocate_cluster(FileSystem* fs);
 void free_cluster(FileSystem* fs, uint32_t cluster);

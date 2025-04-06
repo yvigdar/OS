@@ -1,28 +1,77 @@
-#include "helper.h"
-void* memset(void* dest, int c, size_t count) {
-    unsigned char* ptr = (unsigned char*)dest;
-    while (count-- > 0) {
-        *ptr++ = (unsigned char)c;
-    }
-    return dest;
+#include "string.h"
+
+unsigned int strlen(const char* str)
+{
+    unsigned int i = 0;
+
+    // Loop until \0
+    while(str[i++] != '\0')
+    {}
+
+    return i - 1;
 }
 
-void* memcpy(void* dest, const void* src, size_t count) {
-    unsigned char* d = (unsigned char*)dest;
-    const unsigned char* s = (const unsigned char*)src;
-    while (count-- > 0) {
-        *d++ = *s++;
+int strfind(const char* str, unsigned int len, char character)
+{
+    for(unsigned int i = 0; i < len; i++)
+    {
+        if(str[i] == character)
+        {
+            return i;
+        }
     }
-    return dest;
+
+    return CHAR_NOT_FOUND;
 }
 
-/* String functions */
-size_t strlen(const char* str) {
-    const char* s = str;
-    while (*s) {
-        s++;
+unsigned char intToString(int num, char *str, int bufferSize)
+{
+    // Early check for buffer size of at least 1 for null terminator
+    if (bufferSize < 2) return 0;
+
+    // Handle special case of zero
+    if (num == 0)
+    {
+        str[0] = '0';
+        str[1] = '\0';
+        return 1;
     }
-    return s - str;
+
+    int pos = 0;
+    int isNegative = 0;
+
+    // Handle negative numbers
+    if (num < 0)
+    {
+        isNegative = 1;
+        num = -num;
+        str[pos++] = '-';
+    }
+
+    // Find position of first digit
+    int temp = num;
+    while (temp > 0)
+    {
+        pos++;
+        temp /= 10;
+    }
+
+    // Make sure there is enough space
+    if(pos >= bufferSize || (isNegative && pos + 1 >= bufferSize)) return 0;
+
+
+    // Add null terminator
+    str[pos] = '\0';
+    pos--;
+
+    // Fill in digits from right to left
+    while (num > 0)
+    {
+        str[pos--] = (num % 10) + '0';
+        num /= 10;
+    }
+
+    return 1;
 }
 
 char* strcpy(char* dest, const char* src) {
@@ -60,7 +109,7 @@ int _stricmp(const char* str1, const char* str2) {
         if (c2 >= 'A' && c2 <= 'Z') c2 += 32;
     } while (c1 && c1 == c2);
 
-    return c1 - c2;
+        return c1 - c2;
 }
 
 char* strrchr(const char* str, int c) {
@@ -142,67 +191,4 @@ int tolower(int c) {
         return c + 32;
     }
     return c;
-}
-
-int strfind(const char* str, unsigned int len, char character)
-{
-    for(unsigned int i = 0; i < len; i++)
-    {
-        if(str[i] == character)
-        {
-            return i;
-        }
-    }
-
-    return CHAR_NOT_FOUND;
-}
-
-unsigned char intToString(int num, char *str, int bufferSize)
-{
-    // Early check for buffer size of at least 1 for null terminator
-    if (bufferSize < 2) return 0;
-
-    // Handle special case of zero
-    if (num == 0)
-    {
-        str[0] = '0';
-        str[1] = '\0';
-        return 1;
-    }
-
-    int pos = 0;
-    int isNegative = 0;
-
-    // Handle negative numbers
-    if (num < 0)
-    {
-        isNegative = 1;
-        num = -num;
-        str[pos++] = '-';
-    }
-
-    // Find position of first digit
-    int temp = num;
-    while (temp > 0)
-    {
-        pos++;
-        temp /= 10;
-    }
-
-    // Make sure there is enough space
-    if(pos >= bufferSize || (isNegative && pos + 1 >= bufferSize)) return 0;
-
-
-    // Add null terminator
-    str[pos] = '\0';
-    pos--;
-
-    // Fill in digits from right to left
-    while (num > 0)
-    {
-        str[pos--] = (num % 10) + '0';
-        num /= 10;
-    }
-
-    return 1;
 }

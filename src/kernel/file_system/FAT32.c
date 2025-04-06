@@ -1,4 +1,3 @@
-#define _CRT_SECURE_NO_WARNINGS
 #include "FAT32.h"
 
 // Cache size for FAT (to avoid excessive reads/writes to disk)
@@ -6,6 +5,128 @@
 
 // Buffer for sector operations
 static uint8_t sector_buffer[SECTOR_SIZE];
+static uint32_t static_fat_cache[FAT_CACHE_SIZE];
+static FileSystem static_filesystem;
+
+BOOL format_physical_disk_fat32(uint32_t total_sectors)
+{
+    // Buffer for writing sectors
+    uint8_t buffer[SECTOR_SIZE];
+
+    // Validate parameters
+    if (total_sectors < (RESERVED_SECTORS + 2 * FAT_SIZE_SECTORS + SECTORS_PER_CLUSTER)) {
+        // Disk too small
+        return FALSE;
+    }
+
+    // Calculate basic parameters
+    uint32_t total_clusters = (total_sectors - RESERVED_SECTORS - 2 * FAT_SIZE_SECTORS) / SECTORS_PER_CLUSTER;
+
+    // Clear the buffer to zeros
+    memset(buffer, 0, SECTOR_SIZE);
+
+    // 1. Initialize Boot Sector
+    BootSector* boot_sector = (BootSector*)buffer;
+    // Common boot sector fields
+    boot_sector->jump_boot[0] = 0xEB;          // JMP instruction
+    boot_sector->jump_boot[1] = 0x58;          // JMP offset
+    boot_sector->jump_boot[2] = 0x90;          // NOP
+
+    memcpy(boot_sector->oem_name, "MYFAT32 ", 8);   // OEM Name
+
+    // BIOS Parameter Block
+    boot_sector->bytes_per_sector = SECTOR_SIZE;
+    boot_sector->sectors_per_cluster = SECTORS_PER_CLUSTER;
+    boot_sector->reserved_sectors = RESERVED_SECTORS;
+    boot_sector->num_fats = 2;                      // Standard value is 2 FAT copies
+    boot_sector->root_entries = 0;                  // Not used in FAT32
+    boot_sector->total_sectors_16 = 0;              // Use 32-bit field instead
+    boot_sector->media_types = 0xF8;                // Fixed disk
+    boot_sector->fat_size_16 = 0;                   // Use FAT32 field instead
+    boot_sector->sectors_per_track = 63;            // Default value
+    boot_sector->number_of_heads = 255;             // Default value
+    boot_sector->hidden_sectors = 0;
+    boot_sector->total_sectors_32 = total_sectors;
+    // FAT32 specific fields
+    boot_sector->fat_size_32 = FAT_SIZE_SECTORS;
+    boot_sector->ext_flags = 0;
+    boot_sector->fs_version = 0;
+    boot_sector->root_cluster = ROOT_DIR_CLUSTER;   // First cluster of root directory
+    boot_sector->fs_info = 1;                       // FSInfo structure sector
+    boot_sector->backup_boot_sector = 6;            // Backup boot sector
+    memset(boot_sector->reserved, 0, 12);           // Reserved field
+
+    boot_sector->drive_number = 0x80;               // Hard disk
+    boot_sector->reserved1 = 0;
+    boot_sector->boot_signature = 0x29;             // Extended boot signature
+
+    // Generate volume ID (serial number) using current time
+    uint32_t t = 0;
+    boot_sector->volume_id = t;
+
+    memcpy(boot_sector->volume_label, "NO NAME    ", 11);  // Volume label
+    memcpy(boot_sector->fs_types, "FAT32   ", 8);          // Filesystem type
+
+    // Boot signature
+    buffer[510] = 0x55;
+    buffer[511] = 0xAA;
+
+    // Write boot sector
+    if (ata_write_sectors(0, 1, buffer) != 0) {
+        return FALSE;
+    }
+    // 2. Write FSInfo Sector
+    memset(buffer, 0, SECTOR_SIZE);
+
+    // FSInfo structure
+    uint32_t* fsinfo = (uint32_t*)buffer;
+    fsinfo[0] = 0x41615252;                 // LeadSignature
+    fsinfo[120] = 0x61417272;               // StrucSignature
+    fsinfo[121] = total_clusters - 1;       // Free clusters count
+    fsinfo[122] = 3;                        // Next free cluster
+    fsinfo[123] = 0xAA550000;               // TrailSignature
+
+    // Write FSInfo sector
+    if (ata_write_sectors(1, 1, buffer) != 0) {
+        return FALSE;
+    }
+
+    // 3. Initialize both FATs
+    memset(buffer, 0, SECTOR_SIZE);
+
+    // First sector of each FAT has special entries
+    uint32_t* fat_entries = (uint32_t*)buffer;
+    fat_entries[0] = 0x0FFFFFF8;            // Media descriptor
+    fat_entries[1] = 0x0FFFFFFF;            // End marker
+    fat_entries[2] = 0x0FFFFFFF;            // Root directory EOC
+
+    // Write first sector of each FAT
+    if (ata_write_sectors(RESERVED_SECTORS, 1, buffer) != 0 || ata_write_sectors(RESERVED_SECTORS + FAT_SIZE_SECTORS, 1, buffer) != 0) {
+        return FALSE;
+    }
+
+    // Zero out the rest of both FATs
+    memset(buffer, 0, SECTOR_SIZE);
+    for (uint32_t i = 1; i < FAT_SIZE_SECTORS; i++) {
+        if (ata_write_sectors(RESERVED_SECTORS + i, 1, buffer) != 0 || ata_write_sectors(RESERVED_SECTORS + FAT_SIZE_SECTORS + i, 1, buffer) != 0) {
+            return FALSE;
+        }
+    }
+
+    // 4. Initialize root directory
+    memset(buffer, 0, SECTOR_SIZE);
+
+    // Calculate first sector of root directory
+    uint32_t root_dir_sector = RESERVED_SECTORS + (2 * FAT_SIZE_SECTORS) +
+    (ROOT_DIR_CLUSTER - 2) * SECTORS_PER_CLUSTER;
+
+    // Write empty root directory
+    if (ata_write_sectors(root_dir_sector, 1, buffer) != 0) {
+        return FALSE;
+    }
+    // Format successful
+    return TRUE;
+}
 
 int format_shortname(const uint8_t* shortname, char* output)
 {
@@ -53,114 +174,72 @@ int format_shortname(const uint8_t* shortname, char* output)
     return pos;
 }
 
-FileSystem* initialize_filesystem(BOOL use_physical_disk)
+FileSystem* initialize_filesystem()
 {
-    FileSystem* fs = (FileSystem*)malloc(sizeof(FileSystem));
-    if (!fs) return NULL;
+    FileSystem* fs = &static_filesystem;
 
     // Initialize file system state
-    fs->use_physical_disk = use_physical_disk;
-    fs->fat_cache = NULL;
-    fs->disk = NULL;
-
-    if (use_physical_disk) {
-        // Initialize ATA controller
-        ata_init();
-        
-        // Check if disk is accessible
-        if (ata_identify() != 0) {
-            free(fs);
-            return NULL;
-        }
-        
-        // Read boot sector
-        if (ata_read_sectors(0, 1, &fs->boot_sector_cache) != 0) {
-            free(fs);
-            return NULL;
-        }
-
-        // Validate boot sector (basic sanity check)
-        if (fs->boot_sector_cache.bytes_per_sector != SECTOR_SIZE ||
-            fs->boot_sector_cache.sectors_per_cluster != SECTORS_PER_CLUSTER) {
-            free(fs);
-            return NULL;
-        }
-
-        // Allocate FAT cache
-        fs->fat_cache = (uint32_t*)malloc(FAT_CACHE_SIZE * sizeof(uint32_t));
-        if (!fs->fat_cache) {
-            free(fs);
-            return NULL;
-        }
-
-        // Read FAT into cache
-        for (uint32_t i = 0; i < FAT_SIZE_SECTORS; i++) {
-            if (ata_read_sectors(RESERVED_SECTORS + i, 1, sector_buffer) != 0) {
-                free(fs->fat_cache);
-                free(fs);
-                return NULL;
-            }
-            // Copy sector data to FAT cache
-            memcpy(fs->fat_cache + (i * SECTOR_SIZE / sizeof(uint32_t)), 
-                   sector_buffer, 
-                   SECTOR_SIZE);
-        }
-
-        // Initialize filesystem parameters
-        fs->total_clusters = TOTAL_CLUSTERS;
-        fs->data_start_sector = RESERVED_SECTORS + (fs->boot_sector_cache.num_fats * FAT_SIZE_SECTORS);
-    } 
-    else {
-        // Use simulated in-memory filesystem (original implementation)
-        fs->disk = (uint8_t*)calloc(1, DISK_SIZE);
-        if (!fs->disk) {
-            free(fs);
-            return NULL;
-        }
-
-        // Initialize boot sector
-        BootSector* boot_sector = (BootSector*)fs->disk;
-        boot_sector->bytes_per_sector = SECTOR_SIZE;
-        boot_sector->sectors_per_cluster = SECTORS_PER_CLUSTER;
-        boot_sector->reserved_sectors = RESERVED_SECTORS;
-        boot_sector->num_fats = 2;
-        boot_sector->media_type = 0xF8;
-        boot_sector->fat_size_32 = FAT_SIZE_SECTORS;
-        boot_sector->root_cluster = ROOT_DIR_CLUSTER;
-
-        // Copy to cache
-        memcpy(&fs->boot_sector_cache, boot_sector, sizeof(BootSector));
-
-        // Initialize FAT
-        fs->fat_cache = (uint32_t*)(fs->disk + RESERVED_SECTORS * SECTOR_SIZE);
-        fs->total_clusters = TOTAL_CLUSTERS;
-        fs->data_start_sector = RESERVED_SECTORS + (boot_sector->num_fats * FAT_SIZE_SECTORS);
-
-        // Initialize FAT entries
-        fs->fat_cache[0] = 0x0FFFFFF8;  // Media type
-        fs->fat_cache[1] = 0x0FFFFFFF;  // EOC marker
-        fs->fat_cache[2] = EOC_MARKER;  // Root directory
+    fs->fat_cache = static_fat_cache;
+    // Check if disk is accessible
+    if (ata_identify() != 0) {
+        return NULL;
     }
+
+    // Get total number of sectors from the ATA driver
+    uint32_t total_sectors = ata_get_sector_count();
+    if (total_sectors == 0) {
+        return NULL;
+    }
+    // Try to read boot sector
+    if (ata_read_sectors(0, 1, &fs->boot_sector_cache) != 0) {
+        // Boot sector read failed, try to format the disk
+        if (!format_physical_disk_fat32(total_sectors)) {
+            return NULL; // Format failed
+        }
+        // Read the newly formatted boot sector
+        if (ata_read_sectors(0, 1, &fs->boot_sector_cache) != 0) {
+            return NULL;
+        }
+    }
+    // Validate boot sector (basic sanity check)
+    if (fs->boot_sector_cache.bytes_per_sector != SECTOR_SIZE || fs->boot_sector_cache.sectors_per_cluster != SECTORS_PER_CLUSTER) {
+        // Invalid boot sector, try to format
+        if (!format_physical_disk_fat32(total_sectors)) {
+            return NULL; // Format failed
+        }
+
+        // Read the newly formatted boot sector
+        if (ata_read_sectors(0, 1, &fs->boot_sector_cache) != 0) {
+            return NULL;
+        }
+    }
+    // Read FAT into cache
+    for (uint32_t i = 0; i < FAT_SIZE_SECTORS; i++) {
+        if (ata_read_sectors(RESERVED_SECTORS + i, 1, sector_buffer) != 0) {
+            return NULL;
+        }
+        // Copy sector data to FAT cache - properly index into the cache
+        uint32_t* cache_ptr = fs->fat_cache + (i * SECTOR_SIZE / sizeof(uint32_t));
+        memcpy(cache_ptr, sector_buffer, SECTOR_SIZE);
+    }
+    // Initialize filesystem parameters
+    fs->total_clusters = (total_sectors - RESERVED_SECTORS - 2 * FAT_SIZE_SECTORS) / SECTORS_PER_CLUSTER;
+    fs->data_start_sector = RESERVED_SECTORS + (fs->boot_sector_cache.num_fats * FAT_SIZE_SECTORS);
 
     return fs;
 }
 
+
 void cleanup_filesystem(FileSystem* fs)
 {
     if (fs) {
-        if (fs->use_physical_disk) {
-            // Flush FAT cache to disk if using physical disk
-            for (uint32_t i = 0; i < FAT_SIZE_SECTORS; i++) {
-                memcpy(sector_buffer, 
-                       fs->fat_cache + (i * SECTOR_SIZE / sizeof(uint32_t)), 
-                       SECTOR_SIZE);
-                ata_write_sectors(RESERVED_SECTORS + i, 1, sector_buffer);
-            }
-            free(fs->fat_cache);
-        } else if (fs->disk) {
-            free(fs->disk);
+        // Flush FAT cache to disk
+        for (uint32_t i = 0; i < FAT_SIZE_SECTORS; i++) {
+            memcpy(sector_buffer,
+                   fs->fat_cache + (i * SECTOR_SIZE / sizeof(uint32_t)),
+                   SECTOR_SIZE);
+            ata_write_sectors(RESERVED_SECTORS + i, 1, sector_buffer);
         }
-        free(fs);
     }
 }
 
@@ -182,7 +261,7 @@ void free_cluster(FileSystem* fs, uint32_t cluster)
     }
 }
 
-uint32_t get_next_cluster(FileSystem* fs, uint32_t current_cluster) 
+uint32_t get_next_cluster(FileSystem* fs, uint32_t current_cluster)
 {
     if (current_cluster < 2 || current_cluster >= fs->total_clusters) {
         return EOC_MARKER;
@@ -197,7 +276,7 @@ void set_next_cluster(FileSystem* fs, uint32_t current_cluster, uint32_t next_cl
     }
 }
 
-uint8_t calculate_lfn_checksum(const uint8_t* shortname) 
+uint8_t calculate_lfn_checksum(const uint8_t* shortname)
 {
     uint8_t sum = 0;
     for (int i = 0; i < 11; i++) {
@@ -243,36 +322,26 @@ uint32_t cluster_to_sector(FileSystem* fs, uint32_t cluster)
     return fs->data_start_sector + (cluster - 2) * fs->boot_sector_cache.sectors_per_cluster;
 }
 
-void read_sector(FileSystem* fs, uint32_t sector, void* buffer) 
+void read_sector(FileSystem* fs, uint32_t sector, void* buffer)
 {
-    if (fs->use_physical_disk) {
-        // Use ATA driver to read from physical disk
-        if (ata_read_sectors(sector, 1, buffer) != 0) {
-            // Initialize buffer to zeros on error
-            memset(buffer, 0, SECTOR_SIZE);
-        }
-    } else {
-        // Read from simulated disk
-        memcpy(buffer, fs->disk + (sector * SECTOR_SIZE), SECTOR_SIZE);
+    // Use ATA driver to read from physical disk
+    if (ata_read_sectors(sector, 1, buffer) != 0) {
+        // Initialize buffer to zeros on error
+        memset(buffer, 0, SECTOR_SIZE);
     }
 }
 
 void write_sector(FileSystem* fs, uint32_t sector, const void* buffer)
 {
-    if (fs->use_physical_disk) {
-        // Use ATA driver to write to physical disk
-        ata_write_sectors(sector, 1, buffer);
-    } else {
-        // Write to simulated disk
-        memcpy(fs->disk + (sector * SECTOR_SIZE), buffer, SECTOR_SIZE);
-    }
+    // Use ATA driver to write to physical disk
+    ata_write_sectors(sector, 1, buffer);
 }
 
-BOOL create_file(FileSystem* fs, const char* path, const char* name) 
+BOOL create_file(FileSystem* fs, const char* path, const char* name)
 {
     char directory[MAX_PATH];
     char filename[MAX_FILENAME];
-    if (!parse_path(path, directory, filename)) 
+    if (!parse_path(path, directory, filename))
     {
         return false;
     }
@@ -283,7 +352,7 @@ BOOL create_file(FileSystem* fs, const char* path, const char* name)
         return false;
     }
 
-    if (strlen(name) > MAX_FILENAME - 1) 
+    if (strlen(name) > MAX_FILENAME - 1)
     {
         return false;
     }
@@ -298,7 +367,7 @@ BOOL create_file(FileSystem* fs, const char* path, const char* name)
 
     if (strlen(directory) > 0)
     {
-        if (!find_directory_entry(fs, directory, &parent_entry, &parent_cluster, &parent_offset)) 
+        if (!find_directory_entry(fs, directory, &parent_entry, &parent_cluster, &parent_offset))
         {
             return false;
         }
@@ -317,11 +386,11 @@ BOOL create_file(FileSystem* fs, const char* path, const char* name)
     // Calculate needed directory entries (LFN + regular)
     size_t name_len = strlen(name);
     // Regular entry + LFN entries
-    uint32_t needed_entries = 1 + (name_len + 12) / 13; 
+    uint32_t needed_entries = 1 + (name_len + 12) / 13;
 
     // Find space in directory
     uint32_t entry_offset;
-    if (!find_free_directory_space(fs, parent_cluster, needed_entries, &entry_offset)) 
+    if (!find_free_directory_space(fs, parent_cluster, needed_entries, &entry_offset))
     {
         return false;
     }
@@ -366,7 +435,7 @@ BOOL is_name_unique(FileSystem* fs, uint32_t dir_cluster, const char* name)
     uint16_t lfn_name[MAX_FILENAME] = { 0 };
     int lfn_pos = 0;
 
-    while (current_cluster < EOC_MARKER) 
+    while (current_cluster < EOC_MARKER)
     {
         uint32_t sector = cluster_to_sector(fs, current_cluster);
 
@@ -376,7 +445,7 @@ BOOL is_name_unique(FileSystem* fs, uint32_t dir_cluster, const char* name)
 
             for (int j = 0; j < SECTOR_SIZE / sizeof(DirEntry); j++)
             {
-                if (dir[j].name[0] == 0) 
+                if (dir[j].name[0] == 0)
                 {
                     // End of directory
                     return true;
@@ -402,7 +471,7 @@ BOOL is_name_unique(FileSystem* fs, uint32_t dir_cluster, const char* name)
                     for (int k = 0; k < 2; k++)
                         if (lfn->name3[k]) lfn_name[name_offset + k + 11] = lfn->name3[k];
 
-                    if (lfn->sequence_number & 0x40) 
+                    if (lfn->sequence_number & 0x40)
                     {
                         // Last LFN entry
                         int k;
@@ -413,7 +482,7 @@ BOOL is_name_unique(FileSystem* fs, uint32_t dir_cluster, const char* name)
                         full_name[k] = '\0';
                     }
                 }
-                else 
+                else
                 {
                     // Regular entry
                     if (full_name[0] && _stricmp(full_name, name) == 0)
@@ -664,7 +733,7 @@ BOOL read_file(FileSystem* fs, const char* path, void* buffer, size_t* size)
     return true;
 }
 
-BOOL write_file(FileSystem* fs, const char* path, const void* buffer, size_t size) 
+BOOL write_file(FileSystem* fs, const char* path, const void* buffer, size_t size)
 {
     DirEntry entry;
     uint32_t parent_cluster;
@@ -736,7 +805,7 @@ BOOL write_file(FileSystem* fs, const char* path, const void* buffer, size_t siz
     return true;
 }
 
-BOOL parse_path(const char* path, char* directory, char* filename) 
+BOOL parse_path(const char* path, char* directory, char* filename)
 {
     const char* last_slash = strrchr(path, '/');
     if (!last_slash)
@@ -745,7 +814,7 @@ BOOL parse_path(const char* path, char* directory, char* filename)
         strcpy(directory, "");
         strcpy(filename, path);
     }
-    else 
+    else
     {
         size_t dir_len = last_slash - path;
         strncpy(directory, path, dir_len);
@@ -805,13 +874,13 @@ BOOL find_directory_entry(FileSystem* fs, const char* path, DirEntry* entry, uin
                         }
                     }
                     name[name_idx] = '\0';
-                    
+
                     // Create comparison name in the case of long name
                     uint8_t shortname[11];
                     generate_short_name(token, shortname);
                     char formatted_shortname[13];
                     format_shortname(shortname, formatted_shortname);
-                    
+
                     if (_stricmp(name, formatted_shortname) == 0) {
                         memcpy(entry, &dir[j], sizeof(DirEntry));
                         *parent_cluster = current_cluster;
@@ -851,16 +920,16 @@ BOOL find_directory_entry(FileSystem* fs, const char* path, DirEntry* entry, uin
     return true;
 }
 
-BOOL find_free_directory_space(FileSystem* fs, uint32_t cluster, uint32_t needed_entries, uint32_t* offset) 
+BOOL find_free_directory_space(FileSystem* fs, uint32_t cluster, uint32_t needed_entries, uint32_t* offset)
 {
     char buffer[SECTOR_SIZE];
     uint32_t current_offset = 0;
     uint32_t consecutive_free = 0;
 
-    while (cluster < EOC_MARKER) 
+    while (cluster < EOC_MARKER)
     {
         uint32_t sector = cluster_to_sector(fs, cluster);
-        for (int i = 0; i < fs->boot_sector_cache.sectors_per_cluster; i++) 
+        for (int i = 0; i < fs->boot_sector_cache.sectors_per_cluster; i++)
         {
             read_sector(fs, sector + i, buffer);
             DirEntry* dir = (DirEntry*)buffer;
@@ -869,17 +938,17 @@ BOOL find_free_directory_space(FileSystem* fs, uint32_t cluster, uint32_t needed
             {
                 if (dir[j].name[0] == 0 || dir[j].name[0] == 0xE5)
                 {
-                    if (consecutive_free == 0) 
+                    if (consecutive_free == 0)
                     {
                         *offset = current_offset + j * sizeof(DirEntry);
                     }
                     consecutive_free++;
-                    if (consecutive_free >= needed_entries) 
+                    if (consecutive_free >= needed_entries)
                     {
                         return true;
                     }
                 }
-                else 
+                else
                 {
                     consecutive_free = 0;
                 }
@@ -894,14 +963,14 @@ BOOL find_free_directory_space(FileSystem* fs, uint32_t cluster, uint32_t needed
             uint32_t new_cluster = allocate_cluster(fs);
             if (!new_cluster) return false;
             set_next_cluster(fs, cluster, new_cluster);
-            
+
             // Initialize the new cluster with zeros
             char zero_buffer[SECTOR_SIZE] = {0};
             uint32_t new_sector = cluster_to_sector(fs, new_cluster);
             for (int i = 0; i < fs->boot_sector_cache.sectors_per_cluster; i++) {
                 write_sector(fs, new_sector + i, zero_buffer);
             }
-            
+
             cluster = new_cluster;
         }
         else {
@@ -944,7 +1013,7 @@ void create_lfn_entries(FileSystem* fs, uint32_t cluster, uint32_t* offset, cons
         {
             lfn->name2[j] = name[name_offset + j + 5];
         }
-        for (int j = 0; j < 2 && name_offset + j + 11 < name_len; j++) 
+        for (int j = 0; j < 2 && name_offset + j + 11 < name_len; j++)
         {
             lfn->name3[j] = name[name_offset + j + 11];
         }
@@ -962,7 +1031,7 @@ void create_lfn_entries(FileSystem* fs, uint32_t cluster, uint32_t* offset, cons
     *offset += num_lfn_entries * sizeof(LFNEntry);
 }
 
-BOOL rename_file(FileSystem* fs, const char* old_path, const char* new_name) 
+BOOL rename_file(FileSystem* fs, const char* old_path, const char* new_name)
 {
     DirEntry entry;
     uint32_t parent_cluster;
@@ -1009,7 +1078,7 @@ BOOL rename_file(FileSystem* fs, const char* old_path, const char* new_name)
 
     // Delete old LFN entries
     uint32_t current_offset = offset;
-    while (current_offset > 0) 
+    while (current_offset > 0)
     {
         current_offset -= sizeof(DirEntry);
         DirEntry* prev = (DirEntry*)(buffer + current_offset);
@@ -1045,13 +1114,13 @@ BOOL modify_file(FileSystem* fs, const char* path, const void* buffer, size_t of
     uint32_t entry_offset;
 
     // Find the file
-    if (!find_directory_entry(fs, path, &entry, &parent_cluster, &entry_offset)) 
+    if (!find_directory_entry(fs, path, &entry, &parent_cluster, &entry_offset))
     {
         return false;
     }
 
     // Check if it's a directory
-    if (entry.attributes & 0x10) 
+    if (entry.attributes & 0x10)
     {
         return false;
     }
@@ -1074,21 +1143,21 @@ BOOL modify_file(FileSystem* fs, const char* path, const void* buffer, size_t of
     uint32_t target_cluster = offset / cluster_size;
     uint32_t current_cluster = cluster;
 
-    for (uint32_t i = 0; i < target_cluster && current_cluster < EOC_MARKER; i++) 
+    for (uint32_t i = 0; i < target_cluster && current_cluster < EOC_MARKER; i++)
     {
         uint32_t next = get_next_cluster(fs, current_cluster);
         if (next >= EOC_MARKER)
         {
             // Need to allocate new cluster
             next = allocate_cluster(fs);
-            if (!next) 
+            if (!next)
                 return false;
             set_next_cluster(fs, current_cluster, next);
         }
         current_cluster = next;
     }
 
-    if (current_cluster >= EOC_MARKER) 
+    if (current_cluster >= EOC_MARKER)
     {
         return false;
     }
@@ -1099,7 +1168,7 @@ BOOL modify_file(FileSystem* fs, const char* path, const void* buffer, size_t of
     uint32_t cluster_offset = offset % cluster_size;
     char sector_buffer[SECTOR_SIZE];
 
-    while (remaining > 0) 
+    while (remaining > 0)
     {
         uint32_t sector = cluster_to_sector(fs, current_cluster);
         uint32_t sector_offset = cluster_offset % SECTOR_SIZE;
@@ -1110,7 +1179,7 @@ BOOL modify_file(FileSystem* fs, const char* path, const void* buffer, size_t of
 
         // Modify sector data
         size_t copy_size = SECTOR_SIZE - sector_offset;
-        if (copy_size > remaining) 
+        if (copy_size > remaining)
             copy_size = remaining;
 
         memcpy(sector_buffer + sector_offset, buf_ptr, copy_size);
@@ -1157,7 +1226,7 @@ BOOL append_to_file(FileSystem* fs, const char* path, const void* buffer, size_t
     uint32_t parent_cluster;
     uint32_t entry_offset;
 
-    if (!find_directory_entry(fs, path, &entry, &parent_cluster, &entry_offset)) 
+    if (!find_directory_entry(fs, path, &entry, &parent_cluster, &entry_offset))
     {
         return false;
     }

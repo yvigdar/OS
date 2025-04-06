@@ -21,20 +21,20 @@
 #define SYS_GETKEY      7  // Get keyboard input
 #define SYS_EXEC        8  // Execute a program
 #define SYS_EXIT        9  // Exit curr*ent program
-#define SYS_TIME        10 // Get system time
-#define SYS_SEEK        11 // Seek within a file
-#define SYS_TELL        12 // Get current position in file
-#define SYS_STAT        13 // Get file information
-#define SYS_GETINFO     14 // Get system info
-#define SYS_RENAME      15 // Rename a file
-#define SYS_MALLOC      16 // Allocate memory
-#define SYS_FREE        17 // Free allocated memory
-#define SYS_CALLOC      18 // Allocate and zero memory
-#define SYS_READLINE    19 // Read a line of input until newline
+#define SYS_SEEK        10 // Seek within a file
+#define SYS_TELL        11 // Get current position in file
+#define SYS_STAT        12 // Get file information
+#define SYS_GETINFO     13 // Get system info
+#define SYS_RENAME      14 // Rename a file
+#define SYS_MALLOC      15 // Allocate memory
+#define SYS_FREE        16 // Free allocated memory
+#define SYS_CALLOC      17 // Allocate and zero memory
+#define SYS_READLINE    18 // Read a line of input until newline
+#define SYS_CLEAR       19
 
 // Output device IDs for write system call
-#define DEV_CONSOLE     1  // Console/framebuffer
-#define DEV_SERIAL      2  // Serial port (COM1)
+#define DEV_CONSOLE     16  // Console/framebuffer
+#define DEV_SERIAL      17 // Serial port (COM1)
 
 // Input device IDs for read system call
 #define DEV_KEYBOARD    1  // Keyboard
@@ -58,7 +58,7 @@ typedef struct {
 } DirEntry_t;
 
 // System call handler prototypes
-void syscallInitialize(void);
+void syscallInitialize(FileSystem* file_system);
 int syscallHandler(int syscall_number, int arg1, int arg2, int arg3, int arg4);
 
 // System call functions
@@ -71,7 +71,6 @@ int sys_delete(const char* path);
 int sys_getkey(void);
 int sys_exec(const char* path, char* args[]);
 void sys_exit(int status);
-uint32_t sys_time(void);
 int sys_seek(int fd, int32_t offset, int origin);
 int sys_tell(int fd);
 int sys_stat(const char* path, FileStat* stat);
@@ -81,5 +80,6 @@ void* sys_malloc(unsigned int size);
 void sys_free(void* ptr);
 void* sys_calloc(unsigned int num, unsigned int size);
 int sys_readline(char* buffer, int max_length);
+void sys_clear();
 
 #endif // SYSCALL_H

@@ -1,49 +1,76 @@
 #ifndef SYSCALL_API_H
 #define SYSCALL_API_H
 
-#include "../file system/helper.h"
+#include "../string.h"
+#include "../memory.h"
+#include "../types.h"
 
-// System call numbers (must match with syscall.h)
-#define SYS_WRITE       1
-#define SYS_READ        2
-#define SYS_OPEN        3
-#define SYS_CLOSE       4
-#define SYS_CREATE      5
-#define SYS_DELETE      6
-#define SYS_GETKEY      7
-#define SYS_EXEC        8
-#define SYS_EXIT        9
-#define SYS_TIME        10
-#define SYS_MKDIR       11
-#define SYS_READDIR     12
-#define SYS_GETINFO     13
+// System call numbers (matching syscall.h)
+#define SYS_WRITE       1  // Write to output device or file
+#define SYS_READ        2  // Read from input device or file
+#define SYS_OPEN        3  // Open a file
+#define SYS_CLOSE       4  // Close a file
+#define SYS_CREATE      5  // Create a file or directory
+#define SYS_DELETE      6  // Delete a file
+#define SYS_GETKEY      7  // Get keyboard input
+#define SYS_EXEC        8  // Execute a program
+#define SYS_EXIT        9  // Exit current program
+#define SYS_SEEK        10 // Seek within a file
+#define SYS_TELL        11 // Get current position in file
+#define SYS_STAT        12 // Get file information
+#define SYS_GETINFO     13 // Get system info
+#define SYS_RENAME      14 // Rename a file
+#define SYS_MALLOC      15 // Allocate memory
+#define SYS_FREE        16 // Free allocated memory
+#define SYS_CALLOC      17 // Allocate and zero memory
+#define SYS_READLINE    18 // Read a line of input until newline
+#define SYS_CLEAR       19 //clear screen
 
 // Device IDs for write/read
-#define STDOUT          1  // Console (framebuffer)
-#define STDERR          1  // Same as stdout for now
-#define SERIAL          2  // Serial port
+#define STDOUT          16  // Console (framebuffer)
+#define STDERR          16  // Same as stdout for now
+#define SERIAL          17  // Serial port
 #define STDIN           1  // Keyboard
 
 // File type constants
-#define FILE_TYPE       0
-#define DIR_TYPE        1
+#define FILE_TYPE       0  // Regular file
+#define DIR_TYPE        1  // Directory
 
-// Directory entry structure (must match with syscall.h)
+// File open modes
+#define O_READ          0x01  // Open for reading
+#define O_WRITE         0x02  // Open for writing
+#define O_APPEND        0x04  // Append to file
+#define O_CREATE        0x08  // Create if not exists
+
+// Seek origins
+#define SEEK_SET        0    // Beginning of file
+#define SEEK_CUR        1    // Current position
+#define SEEK_END        2    // End of file
+
+// File info struct for stat syscall
 typedef struct {
-    char name[256];
+    uint32_t size;       // Size of the file
+    uint8_t attributes;  // File attributes
+    uint32_t cluster;    // First cluster of the file
+} FileStat_api;
+
+// Directory entry structure (matching syscall.h)
+typedef struct {
+    char name[256];     // MAX_FILENAME from kernel
     uint32_t size;
     uint8_t attributes;
-} DirEntry_t;
+} DirEntry_t_api;
 
 // Syscall invocation function
 static inline int syscall(int num, int arg1, int arg2, int arg3, int arg4) {
     int ret;
     __asm__ volatile(
         "int $0x80"
-        : "=a" (ret)
-        : "a" (num), "b" (arg1), "c" (arg2), "d" (arg3), "S" (arg4)
+        : "=b" (ret)
+        : "a" (arg4), "b" (arg1), "c" (arg2), "d" (arg3), "S" (num)
         : "memory"
     );
+
     return ret;
 }
 
@@ -96,19 +123,19 @@ static inline void exit(int status) {
     while(1) {}
 }
 
-// Get system time
-static inline uint32_t time(void) {
-    return syscall(SYS_TIME, 0, 0, 0, 0);
+// Seek within a file
+static inline int seek(int fd, int32_t offset, int origin) {
+    return syscall(SYS_SEEK, fd, offset, origin, 0);
 }
 
-// Create a directory
-static inline int mkdir(const char* path) {
-    return syscall(SYS_MKDIR, (int)path, 0, 0, 0);
+// Get current position in a file
+static inline int tell(int fd) {
+    return syscall(SYS_TELL, fd, 0, 0, 0);
 }
 
-// Read directory entries
-static inline int readdir(const char* path, DirEntry_t* entries, int count) {
-    return syscall(SYS_READDIR, (int)path, (int)entries, count, 0);
+// Get file information
+static inline int stat(const char* path, FileStat_api* stat_buf) {
+    return syscall(SYS_STAT, (int)path, (int)stat_buf, 0, 0);
 }
 
 // Get system information
@@ -116,9 +143,38 @@ static inline int getinfo(int info_type, void* buf, int bufsize) {
     return syscall(SYS_GETINFO, info_type, (int)buf, bufsize, 0);
 }
 
+// Rename a file
+static inline int rename(const char* old_path, const char* new_name) {
+    return syscall(SYS_RENAME, (int)old_path, (int)new_name, 0, 0);
+}
+
+// Allocate memory
+static inline void* malloc_api(unsigned int size) {
+    return (void*)syscall(SYS_MALLOC, size, 0, 0, 0);
+}
+
+// Free allocated memory
+static inline void free_api(void* ptr) {
+    syscall(SYS_FREE, (int)ptr, 0, 0, 0);
+}
+
+// Allocate and zero memory
+static inline void* calloc_api(unsigned int num, unsigned int size) {
+    return (void*)syscall(SYS_CALLOC, num, size, 0, 0);
+}
+
+// Read a line of input
+static inline int readline(char* buffer, int max_length) {
+    return syscall(SYS_READLINE, (int)buffer, max_length, 0, 0);
+}
+
 // Convenience print function
 static inline int printf(const char* format, ...) {
     return write(STDOUT, format, strlen(format));
+}
+
+static inline int clear() {
+    return syscall(SYS_CLEAR, 0, 0, 0, 0);
 }
 
 #endif // SYSCALL_API_H

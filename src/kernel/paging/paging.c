@@ -17,169 +17,229 @@
 
 // Entry counts
 #define PD_ENTRIES 1024
+#define KERNEL_VIRT_BASE 0xC0000000
 #define KERNEL_MAX_PAGES 256
 #define PT_ENTRIES 1024
+
+// Virtual to physical address conversion
+#define V2P(addr) ((unsigned int)(addr) - KERNEL_VIRT_BASE)
+#define P2V(addr) ((unsigned int)(addr) + KERNEL_VIRT_BASE)
 
 // Page directory and table entry types
 typedef unsigned int PageDirectoryEntry;
 typedef unsigned int PageTableEntry;
 
-// Kernel page directory
-static PageDirectoryEntry pageDirectory[PD_ENTRIES] PAGE_ALIGN;
+// Get the current page directory from bootloader
+static PageDirectoryEntry* bootPageDirectory = (PageDirectoryEntry*)0x9000;
+
+// Kernel page directory (will be allocated)
+static PageDirectoryEntry* pageDirectory;
 
 // Array of page tables (one for each directory entry)
-static PageTableEntry pageTables[KERNEL_MAX_PAGES][PT_ENTRIES] PAGE_ALIGN;
-
+static PageTableEntry* pageTables[KERNEL_MAX_PAGES];
 
 void pagingInitialize(unsigned int kernel_physical_end)
 {
     unsigned int i, j;
     unsigned int kernelAligned = kernel_physical_end;
 
-    // Initialize page tables and directories
-    memset(pageDirectory, 0, sizeof(pageDirectory));
-    memset(pageTables, 0, sizeof(pageTables));
+    // Print some debug info
+    logDebug("Initializing paging system");
 
-    if(kernelAligned % PAGE_SIZE) // Check if it needs alignment
-    {
-        kernelAligned = kernelAligned & ~(PAGE_SIZE - 1) + PAGE_SIZE; // Align the kernel to 4096
+    // Make sure kernel_physical_end is page-aligned
+    if(kernelAligned % PAGE_SIZE) {
+        kernelAligned = (kernelAligned & ~(PAGE_SIZE - 1)) + PAGE_SIZE;
     }
 
-    /* Initialize page directory entries */
-    for(i = PD_ENTRIES - KERNEL_MAX_PAGES; i < PD_ENTRIES; i++)
-    {
-        pageDirectory[i] = ((unsigned int)&pageTables[i - KERNEL_MAX_PAGES * 3] - 0xC0000000) | PAGE_PRESENT | PAGE_WRITE;
-    }
+    // More reliable approach to debugging with simple messages:
+    logDebug("Kernel physical end");
+    logDebug("Kernel aligned end");
 
-    // Map kernel pages from virtual to physical addresses
-    for(i = 0; i < KERNEL_MAX_PAGES; i++)
-    {
-        for (j = 0; j < PT_ENTRIES; j++)
-        {
-            unsigned int pageAddress = (i * PT_ENTRIES + j) * PAGE_SIZE;
-            if (pageAddress >= kernel_physical_end)
-            {
-                break;
-            }
+    // Use the existing page directory from bootloader
+    // We've already got paging enabled, we just need to extend it
+    pageDirectory = (PageDirectoryEntry*)P2V((unsigned int)bootPageDirectory);
 
-            pageTables[i][j] = pageAddress | PAGE_PRESENT | PAGE_WRITE;
+    logDebug("Using bootloader page directory");
+
+    // Calculate how many pages the kernel is using
+    unsigned int kernelPages = (kernelAligned / PAGE_SIZE);
+    logDebug("Kernel pages counted");
+
+    // Allocate page tables for kernel space as needed
+    for(i = 0; i < KERNEL_MAX_PAGES; i++) {
+        // Check if we need this page table
+        unsigned int pdIndex = (KERNEL_VIRT_BASE >> 22) + i;
+
+        // Skip if this directory entry is already set up
+        if(pageDirectory[pdIndex] & PAGE_PRESENT) {
+            // Get the existing page table
+            pageTables[i] = (PageTableEntry*)P2V(pageDirectory[pdIndex] & ~0xFFF);
+            continue;
         }
+
+        // Allocate a new page table (physical memory)
+        void* newTable = memoryAllocate();
+        if(!newTable) {
+            logDebug("Failed to allocate page table");
+            break;
+        }
+
+        // Clear the new page table
+        memset((void*)P2V((unsigned int)newTable), 0, PAGE_SIZE);
+
+        // Set up the page directory entry
+        pageDirectory[pdIndex] = ((unsigned int)newTable) | PAGE_PRESENT | PAGE_WRITE;
+
+        // Store the virtual address of the page table
+        pageTables[i] = (PageTableEntry*)P2V((unsigned int)newTable);
     }
-    
 
-    logDebug("Initialized page directory");
-    
-    // Load page table
-    load_page_directory((unsigned int)&(pageDirectory[0]) - 0xC0000000);
-    logDebug("Loaded page directory");
-
-    // Enable paging
-    //enable_paging();
-    //logDebug("Enabled paging");
+    logDebug("Initialized paging structure");
 }
-
 
 unsigned int pagingGetPhysicalAddress(unsigned int virtualAddress)
 {
     unsigned int pdIndex = virtualAddress >> 22;
     unsigned int ptIndex = (virtualAddress >> 12) & 0x3FF;
     unsigned int offset = virtualAddress & 0xFFF;
-    
+
+    // Ensure page directory is valid
+    if(!pageDirectory) return 0;
+
     // Check if page directory entry is present
-    if (!(pageDirectory[pdIndex] & PAGE_PRESENT))
-    {
+    if(!(pageDirectory[pdIndex] & PAGE_PRESENT)) {
         return 0;
     }
-    
-    // Get page table
-    unsigned int* pt = (unsigned int*)(pageDirectory[pdIndex] & ~0xFFF);
-    
+
+    // Get page table (convert from physical to virtual)
+    PageTableEntry* pt = (PageTableEntry*)P2V(pageDirectory[pdIndex] & ~0xFFF);
+
     // Check if page table entry is present
-    if (!(pt[ptIndex] & PAGE_PRESENT))
-    {
+    if(!(pt[ptIndex] & PAGE_PRESENT)) {
         return 0;
     }
-    
-    /* Return physical address */
+
+    // Return physical address
     return (pt[ptIndex] & ~0xFFF) | offset;
 }
 
 void* allocateKernel()
 {
     unsigned int i, j;
-    unsigned int allPages = KERNEL_MAX_PAGES * PT_ENTRIES;
-    
-    // Loop through all the kernel page tables
-    for (i = 0; i < KERNEL_MAX_PAGES; i++)
-    {
-        for (j = 0; j < PT_ENTRIES; j++)
-        {
-            if (!(pageTables[i][j] & PAGE_PRESENT)) // Check if page is free
-            {
-                unsigned int physicalPage = (unsigned int)memoryAllocate(); // Allocate a physical page
-                if (!physicalPage)
-                {
-                    logDebug("No free physical memory for kernel allocation");
+
+    // Loop through kernel page tables
+    for(i = 0; i < KERNEL_MAX_PAGES; i++) {
+        if(!pageTables[i]) continue;
+
+        for(j = 0; j < PT_ENTRIES; j++) {
+            if(!(pageTables[i][j] & PAGE_PRESENT)) {
+                // Found a free entry
+                void* physPage = memoryAllocate();
+                if(!physPage) {
+                    logDebug("Failed to allocate physical memory for kernel");
                     return 0;
                 }
 
-                pageTables[i][j] = physicalPage | PAGE_PRESENT | PAGE_WRITE; // Mark as used
+                // Mark page as present and writable
+                pageTables[i][j] = ((unsigned int)physPage) | PAGE_PRESENT | PAGE_WRITE;
 
-                unsigned int virtualAddress = (i * PT_ENTRIES + j) * PAGE_SIZE;
-                
-                return (void*)virtualAddress; // Return virtual address
+                // Calculate virtual address
+                unsigned int virtAddr = KERNEL_VIRT_BASE + (i * PT_ENTRIES + j) * PAGE_SIZE;
+
+                // Clear the page
+                memset((void*)virtAddr, 0, PAGE_SIZE);
+
+                // Return virtual address
+                return (void*)virtAddr;
             }
         }
     }
 
-    return 0; // No free space found
+    logDebug("No free kernel pages available");
+    return 0;
 }
 
 void* allocateUser()
 {
     unsigned int i, j;
 
-    for (i = 0; i < (PD_ENTRIES - KERNEL_MAX_PAGES); i++)
-    {
-        if (!(pageDirectory[i] & PAGE_PRESENT)) // Check if page directory entry is present
-        {
-            unsigned int newMemoryPage = (unsigned int)memoryAllocate();
-            if(!newMemoryPage)
-            {
-                logDebug("No free physical memory for user allocation");
+    // Loop through user page directories (below kernel space)
+    for(i = 0; i < (KERNEL_VIRT_BASE >> 22); i++) {
+        // If page directory entry is not present, create it
+        if(!(pageDirectory[i] & PAGE_PRESENT)) {
+            // Allocate a new page table
+            void* newTable = memoryAllocate();
+            if(!newTable) {
+                logDebug("Failed to allocate page table for user space");
                 return 0;
             }
-            pageDirectory[i] = newMemoryPage | PAGE_PRESENT | PAGE_WRITE | PAGE_USER;
-            memset((void*)(pageDirectory[i] & ~0xFFF), 0, PAGE_SIZE); // Clear the new page table
+
+            // Clear the new page table
+            memset((void*)P2V((unsigned int)newTable), 0, PAGE_SIZE);
+
+            // Set the page directory entry
+            pageDirectory[i] = ((unsigned int)newTable) | PAGE_PRESENT | PAGE_WRITE | PAGE_USER;
         }
 
-        PageTableEntry* userPageTable = (PageTableEntry*)(pageDirectory[i] & ~0xFFF);
+        // Get page table (convert physical to virtual)
+        PageTableEntry* pt = (PageTableEntry*)P2V(pageDirectory[i] & ~0xFFF);
 
-        for (j = 0; j < PT_ENTRIES; j++)
-        {
-            if (!(userPageTable[j] & PAGE_PRESENT)) // Check if page is free
-            {
-                unsigned int physicalPage = (unsigned int)memoryAllocate(); // Allocate a physical page
-                if (!physicalPage)
-                {
-                    logDebug("No free physical memory for user allocation");
+        // Find free page in table
+        for(j = 0; j < PT_ENTRIES; j++) {
+            if(!(pt[j] & PAGE_PRESENT)) {
+                // Found a free entry
+                void* physPage = memoryAllocate();
+                if(!physPage) {
+                    logDebug("Failed to allocate physical memory for user");
                     return 0;
                 }
 
-                userPageTable[j] = physicalPage | PAGE_PRESENT | PAGE_WRITE | PAGE_USER;
+                // Mark page as present, writable, and user-accessible
+                pt[j] = ((unsigned int)physPage) | PAGE_PRESENT | PAGE_WRITE | PAGE_USER;
 
-                unsigned int virtualAddress = (i * PT_ENTRIES + j) * PAGE_SIZE;
-                logDebug("User page allocated at VA: %x -> PA: %x", virtualAddress, physicalPage);
+                // Calculate virtual address
+                unsigned int virtAddr = (i * PT_ENTRIES + j) * PAGE_SIZE;
 
-                return (void*)virtualAddress; // Return virtual address
+                // Clear the page (need to map it temporarily to kernel space to access)
+                // One approach is to use an existing temporary mapping
+                unsigned int tempVirt = P2V((unsigned int)physPage);
+                memset((void*)tempVirt, 0, PAGE_SIZE);
+
+                logDebug("User page allocated");
+
+                // Return virtual address
+                return (void*)virtAddr;
             }
         }
     }
-    return 0; // No free space found
-}
 
+    logDebug("No free user pages available");
+    return 0;
+}
 
 void free(unsigned int addr)
 {
-    memoryFree((void*)pagingGetPhysicalAddress(addr));
+    unsigned int physAddr = pagingGetPhysicalAddress(addr);
+    if(physAddr) {
+        // Unmap from page table
+        unsigned int pdIndex = addr >> 22;
+        unsigned int ptIndex = (addr >> 12) & 0x3FF;
+
+        // Get page table
+        PageTableEntry* pt = (PageTableEntry*)P2V(pageDirectory[pdIndex] & ~0xFFF);
+
+        // Mark as not present
+        pt[ptIndex] = 0;
+
+        // Invalidate TLB entry
+        invalidate_tlb();
+
+        // Free the physical memory
+        memoryFree((void*)physAddr);
+
+        logDebug("Freed page");
+    } else {
+        logDebug("Attempted to free non-mapped address");
+    }
 }
+

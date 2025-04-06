@@ -73,6 +73,7 @@ void idtInitialize()
     idtSetEntry(46, (unsigned int)interruptHandler46);
     idtSetEntry(47, (unsigned int)interruptHandler47);
     idtSetEntry(128, (unsigned int)interruptHandler128);
+
     logDebug("IDT values set");
 
     // Load the IDT
@@ -87,7 +88,7 @@ void idtInitialize()
     logDebug("PIC Initialized");
     
     // Set up PIC masks
-    pic1SetMasks(0xFF);
+    pic1SetMasks(0xFD);
     pic2SetMasks(0xFF);
 }
 

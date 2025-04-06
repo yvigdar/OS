@@ -7,6 +7,10 @@
 const unsigned int* MEMORY_MAP_LENGTH_LOCATION = (unsigned int*)0xC0005FFB;
 const unsigned int* MEMORY_MAP_LOCATION = (unsigned int*)0xC0006000;
 
+// Virtual to physical address conversion macro
+#define V2P(addr) ((unsigned int)(addr) - 0xC0000000)
+#define P2V(addr) ((unsigned int)(addr) + 0xC0000000)
+
 // Struct to store every entry in the memory map
 struct MemoryMapEntry
 {
@@ -37,7 +41,7 @@ static void printMemoryMap()
     for(i = 0; i < length; i++)
     {
         struct MemoryMapEntry current = memoryMap[i];
-        
+
         logDebug("Index: %d", i);
         logDebug("Base: %d", current.baseAddress);
         logDebug("Length: %d", current.length);
@@ -75,7 +79,7 @@ static void processMemoryMap()
 {
     unsigned int length = *MEMORY_MAP_LENGTH_LOCATION;
     unsigned int i = 0;
-    
+
     // Correct type for everything
     for(i = 0; i < length; i++)
     {
@@ -114,8 +118,8 @@ static void processMemoryMap()
 static void initializeMemoryMap()
 {
     unsigned int length = *MEMORY_MAP_LENGTH_LOCATION;
-    
-    memcpy((void*)memoryMap, MEMORY_MAP_LOCATION, sizeof(struct MemoryMapEntry) * length);
+
+    memcpy((void*)memoryMap, (void*)MEMORY_MAP_LOCATION, sizeof(struct MemoryMapEntry) * length);
 
     // Sort the current memory map
     sortMemoryMap();
@@ -150,17 +154,17 @@ static void initializeMemoryAvailable(unsigned int kernel_physical_end)
             continue;
         }
 
-
         // Calculate the amount of pages needed
         unsigned int pages = (unsigned int)memoryMap[i].length / PAGE_SIZE;
         unsigned int base = (unsigned int)memoryMap[i].baseAddress;
+
         // Make sure the base aligns with the pages
         if(base % PAGE_SIZE)
         {
             base = base & ~0xFFF; // Align the base
             base += PAGE_SIZE; // Make sure to not use restricted addresses
         }
-        
+
         unsigned int basePageIndex = base / PAGE_SIZE; // Calculate the index of the base, in the page indexes
 
         // Free the pages in the memory
@@ -169,7 +173,7 @@ static void initializeMemoryAvailable(unsigned int kernel_physical_end)
             memoryFreePage(basePageIndex + j);
         }
     }
-    
+
     logDebug("Set free regions in memory manager");
 
     // Set kernel pages as used
@@ -177,8 +181,18 @@ static void initializeMemoryAvailable(unsigned int kernel_physical_end)
 
     for(i = 0; i < kernelPages; i++)
     {
-        memoryAvailable[i] = 0; // Set as used
+        memoryAvailable[i / 8] &= ~(1 << (i % 8)); // Set as used
     }
+
+    // Reserve lower memory (0-1MB) as used
+    for(i = 0; i < 256; i++) { // 256 pages = 1MB
+        memoryAvailable[i / 8] &= ~(1 << (i % 8)); // Set as used
+    }
+
+    // Reserve bootloader page tables
+    memoryAvailable[0x9000 / PAGE_SIZE / 8] &= ~(1 << ((0x9000 / PAGE_SIZE) % 8));
+    memoryAvailable[0x10000 / PAGE_SIZE / 8] &= ~(1 << ((0x10000 / PAGE_SIZE) % 8));
+    memoryAvailable[0x11000 / PAGE_SIZE / 8] &= ~(1 << ((0x11000 / PAGE_SIZE) % 8));
 
     logDebug("Set kernel as used pages in the memory manager");
 }
@@ -188,14 +202,19 @@ void memoryFreePage(unsigned int index)
 {
     unsigned int arrayIndex = index / 8; // Find the index of this page in the memoryAvailable array
     unsigned int bitIndex = index % 8;  // Find the specific bit within the byte
-    
+
     // Mark the page as free by setting the bit to 1
     memoryAvailable[arrayIndex] |= (1 << bitIndex);
 }
 
 void memoryFree(void* ptr)
 {
-    memoryFreePage((unsigned int)ptr / PAGE_SIZE);
+    // Convert virtual to physical for page calculation
+    unsigned int phys = (unsigned int)ptr;
+    if(phys >= 0xC0000000) {
+        phys = V2P(phys);
+    }
+    memoryFreePage(phys / PAGE_SIZE);
 }
 
 
@@ -206,7 +225,7 @@ void* memoryAllocate()
 
     for(i = 0; i < allMemory; i++)
     {
-        if(!memoryAvailable[i]) // If there is a free page in this byte
+        if(!memoryAvailable[i]) // If there is no free page in this byte
         {
             continue;
         }
@@ -216,7 +235,7 @@ void* memoryAllocate()
             if(memoryAvailable[i] & (1 << j)) // If this bit is 1, its free
             {
                 memoryAvailable[i] &= ~(1 << j); // Mark as used
-                return (i * 8 + j) * PAGE_SIZE; // Return physical address
+                return (void*)((i * 8 + j) * PAGE_SIZE); // Return physical address
             }
         }
     }
@@ -225,10 +244,16 @@ void* memoryAllocate()
 
 void memoryInitialize(unsigned int kernel_physical_end)
 {
+    // Log the memory information
+    logDebug("Memory Map Length: %d", *MEMORY_MAP_LENGTH_LOCATION);
+    logDebug("Kernel Physical End: 0x%d", kernel_physical_end);
+
     // Initializing memory map
     initializeMemoryMap();
 
-    // After initializing the memory map we can use it to 
+    // After initializing the memory map we can use it to
     // update our used memory array
     initializeMemoryAvailable(kernel_physical_end);
+
+    logDebug("Memory manager initialized");
 }

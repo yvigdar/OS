@@ -28,5 +28,4 @@ void* allocateUser();
 void* allocateKernel();
 
 void free(unsigned int);
-
 #endif

@@ -26,18 +26,23 @@ common_interrupt_handler:
     push esi
     push edi
     push ebp
-    
-    ; Calculate and push addresses of the structures
-    lea eax, [esp + 32]
-    push eax
-    mov eax, esp
-    push eax
+
+    ; Important: Get the correct stack pointer for the CPU and stack states
+    ; This is likely where the issue is - adjust the offset calculation
+
+    ; The stack structure at this point is:
+    ; [ebp, edi, esi, edx, ecx, ebx, eax, interrupt_number, error_code, eip, cs, eflags]
+    ; We need to get the correct pointer to the interrupt_number and beyond
+
+    lea eax, [esp + 28]  ; Point to interrupt_number (adjust if needed)
+    push eax             ; Push pointer to stack state (2nd arg)
+    mov eax, esp         ; Get pointer to saved registers
+    push eax             ; Push pointer to CPU state (1st arg)
 
     ; call the C function
     call interruptHandler
-    
-    add esp, 8
 
+    add esp, 8           ; Clean up the two pointers we pushed
 
     ; restore the registers
     pop ebp
@@ -47,10 +52,10 @@ common_interrupt_handler:
     pop ecx
     pop ebx
     pop eax
-    
-    add esp, 8 ; restore the stack
 
-    iret ; return to the interrupted code
+    add esp, 8           ; Clean up interrupt_number and error_code
+
+    iret                 ; return to the interrupted code
 
 ; Interrupts 0-7
 no_error_code_interrupt_handler 0
@@ -111,11 +116,11 @@ no_error_code_interrupt_handler 45
 no_error_code_interrupt_handler 46
 no_error_code_interrupt_handler 47
 
+; Software Interrupts (48-255)
 ;%assign i 48
 ;%rep 208
 ;    no_error_code_interrupt_handler i
 ;%assign i i+1
 ;%endrep
 
-; Explicitly define the system call interrupt handler (int 0x80)
 no_error_code_interrupt_handler 128

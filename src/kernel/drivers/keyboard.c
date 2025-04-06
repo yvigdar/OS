@@ -11,10 +11,27 @@ static struct {
     unsigned int bufferHead, bufferTail; // Indices for buffer management
 } keyboardState = { 0 };
 
-// ASCII mapping for scan codes without Shift
-static const char scanCodeToAscii[] = "\0\0!@#$%^&*()_+\b\tQWERTYUIOP{}\n\0ASDFGHJKL:\"~\0|ZXCVBNM<>?\0*\0 ";
+// ASCII mapping for scan codes without Shift (regular)
+static const char scanCodeToAscii[] = {
+    0, 0, '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', '\b',
+    '\t', 'q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p', '[', ']', '\n',
+    0, 'a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', ';', '\'', '`',
+    0, '\\', 'z', 'x', 'c', 'v', 'b', 'n', 'm', ',', '.', '/', 0, '*', 0, ' '
+};
+
 // ASCII mapping for scan codes with Shift
-static const char scanCodeToAsciiShift[] = "\0\0!@#$%^&*()_+\b\tQWERTYUIOP{}\n\0ASDFGHJKL:\"~\0|ZXCVBNM<>?\0*\0 ";
+static const char scanCodeToAsciiShift[] = {
+    0, 0, '!', '@', '#', '$', '%', '^', '&', '*', '(', ')', '_', '+', '\b',
+    '\t', 'Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P', '{', '}', '\n',
+    0, 'A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', ':', '"', '~',
+    0, '|', 'Z', 'X', 'C', 'V', 'B', 'N', 'M', '<', '>', '?', 0, '*', 0, ' '
+};
+
+static bool_t isAlphaKey(ScanCode key) {
+    return (key >= KEY_Q && key <= KEY_P) || // Q-P range (top row)
+    (key >= KEY_A && key <= KEY_L) || // A-L range (middle row)
+    (key >= KEY_Z && key <= KEY_M);   // Z-M range (bottom row, reversed in scan code)
+}
 
 // Reads the keyboard status port
 static inline unsigned char keyboardReadStatus(void)
@@ -63,10 +80,8 @@ void keyboardHandleInterrupt(void)
     if (!released && key < sizeof(scanCodeToAscii)) // Process only key presses
     {
         bool_t shift = (keyboardState.modifiers & KEY_MOD_SHIFT) != 0;
-        bool_t caps = (keyboardState.capsLockOn && key >= KEY_A && key <= KEY_Z);
+        bool_t caps = (keyboardState.capsLockOn && isAlphaKey(key));
         event.ascii = (shift ^ caps) ? scanCodeToAsciiShift[key] : scanCodeToAscii[key]; // Determine ASCII character
-        if (event.ascii)
-            fbPutChar(event.ascii); // Print character to framebuffer
     }
     keyboardBufferPush(&event); // Store event in buffer
     picSendEOI(1); // Signal end of interrupt
@@ -107,4 +122,3 @@ bool_t keyboardIsCapsLockOn(void)
 {
     return keyboardState.capsLockOn;
 }
-

@@ -1,13 +1,12 @@
 #ifndef KEYBOARD_H
 #define KEYBOARD_H
 
-#include "../interrupts/pic"
+#include "../interrupts/pic.h"
 #include "../io.h"
 #include "framebuffer.h"
 #include "../logger.h"
-
-// Boolean type definition
-typedef enum { FALSE = 0, TRUE = 1 } bool_t;
+#include "../string.h"
+#include "../types.h"
 
 // Keyboard I/O ports
 #define KEYBOARD_DATA_PORT  0x60  // Port to read keyboard data
@@ -16,6 +15,9 @@ typedef enum { FALSE = 0, TRUE = 1 } bool_t;
 // Modifier key bit masks
 #define KEY_MOD_SHIFT  0x01 // Shift key modifier
 #define KEY_MOD_CAPS   0x02 // Caps Lock modifier
+
+// Boolean type definition
+typedef BOOL bool_t;
 
 // Enumeration for keyboard scan codes
 typedef enum {
@@ -49,5 +51,6 @@ bool_t keyboardGetEvent(KeyEvent* event); // Retrieve a key event from the buffe
 bool_t keyboardIsKeyPressed(ScanCode scanCode); // Check if a key is currently pressed
 unsigned char keyboardGetModifiers(void); // Get the current state of modifier keys
 bool_t keyboardIsCapsLockOn(void); // Check if Caps Lock is enabled
+void keyboardHandleInterrupt(void);
 
 #endif

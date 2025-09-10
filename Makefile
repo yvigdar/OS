@@ -12,7 +12,7 @@ CFLAGS = -ffreestanding -O2 -Wall -Wextra -fno-PIE -nostdlib
 LDFLAGS = -nostdlib -T link.ld
 QEMU_FLAGS = -m 4G -drive format=raw,file=$(TARGET)
 
-# Directories
+# DirectoriesQEMU_FLAGS
 SRC_DIR = src
 BUILD_DIR = build
 
@@ -54,7 +54,7 @@ $(KERNEL_BIN): $(C_OBJS) $(ASM_OBJS)
 
 # Create final disk image
 $(TARGET): $(BOOTLOADER_BIN) $(KERNEL_BIN)
-	dd if=/dev/zero of=$@ bs=512 count=2880
+	dd if=/dev/zero of=$@ bs=512 count=32768
 	dd if=$(BOOTLOADER_BIN) of=$@ conv=notrunc bs=512 count=1
 	dd if=$(KERNEL_BIN) of=$@ conv=notrunc bs=512 seek=1
 

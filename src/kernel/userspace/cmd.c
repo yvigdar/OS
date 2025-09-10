@@ -48,6 +48,13 @@ int run() {
         } else {
             // Try to execute as a program
             int ret = exec(argv[0], argv);
+            if (ret < 0) {
+                printf("Unknown command: ");
+                printf(argv[0]);
+                printf("\nType 'help' for available commands\n");
+            } else {
+                printf("Program exited with code: %d\n", ret);
+            }
         }
     }
 

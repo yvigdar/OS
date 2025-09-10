@@ -3,6 +3,13 @@
 // Define syscall interrupt number
 #define SYSCALL_INTERRUPT 0x80
 
+typedef struct {
+    uint16_t exit_code;       // Previous program's exit code
+    char* cmdline;            // Command line string
+    int argc;                 // Argument count
+    char** argv;              // Argument vector
+} ProgramInfo;
+
 // Static file system reference for file operations
 static FileSystem* fs = NULL;
 
@@ -204,22 +211,125 @@ int sys_getkey(void)
     }
 }
 
-// Implementation of exec syscall (simplified)
+// Implementation of exec syscall
 int sys_exec(const char* path, char* args[])
 {
-    // This would be a complex implementation requiring process management
-    // For now, just log that exec was called
-    logDebug("sys_exec called for: %s", path);
-    return -1;  // Not implemented
+    // Validate parameters
+    if (!path || !fs) {
+        return -1;
+    }
+
+    logDebug("sys_exec: Executing %s", path);
+
+    // Find the file
+    DirEntry entry;
+    uint32_t parent_cluster;
+    uint32_t entry_offset;
+
+    if (!find_directory_entry(fs, path, &entry, &parent_cluster, &entry_offset)) {
+        logDebug("sys_exec: File not found: %s", path);
+        return -1;
+    }
+
+    // Ensure it's a regular file
+    if (entry.attributes & 0x10) {
+        logDebug("sys_exec: Cannot execute directory");
+        return -1;
+    }
+
+    // Get file size
+    uint32_t file_size = entry.file_size;
+    if (file_size < 8) { // Minimum size for header
+        logDebug("sys_exec: File too small to be executable");
+        return -1;
+    }
+
+    // Allocate memory for the executable
+    void* exec_buffer = umalloc(file_size + 256); // Extra 256 bytes for our "PSP"
+    if (!exec_buffer) {
+        logDebug("sys_exec: Failed to allocate memory");
+        return -1;
+    }
+
+    // Set up our version of the "PSP" at the beginning of the buffer
+    ProgramInfo* pinfo = (ProgramInfo*)exec_buffer;
+    pinfo->exit_code = 0;
+
+    // Count and copy arguments
+    int argc = 0;
+    if (args) {
+        while (args[argc]) {
+            argc++;
+        }
+    }
+    pinfo->argc = argc;
+    pinfo->argv = args;
+
+    // Build command line
+    static char cmdline_buffer[128] = {0};
+    memset(cmdline_buffer, 0, sizeof(cmdline_buffer));
+    if (argc > 0) {
+        int pos = 0;
+        for (int i = 0; i < argc && pos < 126; i++) {
+            int len = strlen(args[i]);
+            if (pos > 0) {
+                cmdline_buffer[pos++] = ' ';
+            }
+            for (int j = 0; j < len && pos < 126; j++) {
+                cmdline_buffer[pos++] = args[i][j];
+            }
+        }
+    }
+    pinfo->cmdline = cmdline_buffer;
+
+    // Read the file content after the "PSP"
+    void* program_start = (char*)exec_buffer + 256;
+    size_t size_to_read = file_size;
+    if (!read_file(fs, path, program_start, &size_to_read)) {
+        logDebug("sys_exec: Failed to read file");
+        ufree(exec_buffer);
+        return -1;
+    }
+
+    // Simple format check
+    // First 4 bytes: signature "EXEC" (0x43455845)
+    // Next 4 bytes: entry point offset
+    uint32_t* signature = (uint32_t*)program_start;
+    if (*signature != 0x43455845) { // "EXEC" in little-endian
+        logDebug("sys_exec: Not an executable file (invalid signature)");
+        ufree(exec_buffer);
+        return -1;
+    }
+
+    uint32_t entry_offset_val = *(signature + 1);
+    if (entry_offset_val >= file_size) {
+        logDebug("sys_exec: Invalid entry point");
+        ufree(exec_buffer);
+        return -1;
+    }
+
+    // Call the executable
+    typedef int (*entry_func_t)(ProgramInfo* pinfo);
+    entry_func_t entry_point = (entry_func_t)((char*)program_start + entry_offset_val);
+
+    // Enable interrupts before calling the program
+    __asm__ volatile("sti");
+
+    // Execute the program
+    int result = entry_point(pinfo);
+
+    // Clean up
+    ufree(exec_buffer);
+
+    logDebug("sys_exec: Program returned %d", result);
+
+    return result;
 }
 
-// Implementation of exit syscall (simplified)
+// Implementation of exit syscall
 void sys_exit(int status)
 {
-    // This would clean up process resources
     logDebug("sys_exit called with status: %d", status);
-    // In a real implementation, this might switch to another process
-    // For now, just return
 }
 
 // Implementation of seek syscall
